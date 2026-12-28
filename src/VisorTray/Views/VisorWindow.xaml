@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VisorTray"
         Width="640"
-        Height="320"
+        Height="360"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -15,7 +15,7 @@
         SnapsToDevicePixels="True">
     <Grid x:Name="RootCanvas" Background="Transparent">
         <Border x:Name="PillSurface"
-                Width="224"
+                Width="246"
                 Height="34"
                 HorizontalAlignment="Center"
                 VerticalAlignment="Top"
@@ -53,46 +53,107 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- Header row (visible in Compact, Peek, and Expanded) -->
+                    <!-- Compact / Peek / Expanded header row -->
                     <Grid x:Name="HeaderRow"
                           Grid.Row="0"
-                          Height="34"
-                          Margin="14,0,12,0">
+                          MinHeight="34"
+                          Margin="11,0,11,0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <Ellipse x:Name="AccentDot"
-                                 Grid.Column="0"
-                                 Width="8"
-                                 Height="8"
-                                 Margin="0,0,9,0"
-                                 VerticalAlignment="Center"
-                                 Fill="{StaticResource VisorAccentBrush}" />
+                        <!-- Left visual: either default dot or album artwork thumbnail -->
+                        <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
+                            <Ellipse x:Name="AccentDot"
+                                     Width="8"
+                                     Height="8"
+                                     VerticalAlignment="Center"
+                                     Fill="{StaticResource VisorAccentBrush}" />
 
-                        <StackPanel Grid.Column="1"
-                                    Orientation="Horizontal"
-                                    VerticalAlignment="Center">
-                            <TextBlock Text="VisorTray"
+                            <Border x:Name="CompactArtBorder"
+                                    Width="20"
+                                    Height="20"
+                                    CornerRadius="6"
+                                    Background="#1FFFFFFF"
+                                    ClipToBounds="True"
+                                    Visibility="Collapsed">
+                                <Grid>
+                                    <TextBlock x:Name="CompactArtFallback"
+                                               Text="♪"
+                                               FontSize="11"
+                                               Foreground="{StaticResource VisorAccentBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    <Image x:Name="CompactArtImage"
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- Center text: brand or live track title + artist/app badge -->
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name="HeaderPrimaryText"
+                                           Grid.Column="0"
+                                           Text="VisorTray"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" />
+
+                                <Border x:Name="CompactSourceBadge"
+                                        Grid.Column="1"
+                                        Visibility="Collapsed"
+                                        Background="#2238BDF8"
+                                        CornerRadius="5"
+                                        Padding="5,1"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock x:Name="CompactSourceBadgeText"
+                                               Text="SPOT"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="9"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource VisorAccentBrush}" />
+                                </Border>
+                            </Grid>
+
+                            <TextBlock x:Name="HeaderSecondaryText"
+                                       Text=""
+                                       Visibility="Collapsed"
                                        FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="12.5"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource VisorTextPrimaryBrush}"
-                                       VerticalAlignment="Center" />
-                            <TextBlock x:Name="HeaderSubtitleText"
-                                       Text="· Ready"
-                                       Margin="6,0,0,0"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="11.5"
+                                       FontSize="10.5"
                                        Foreground="{StaticResource VisorTextMutedBrush}"
-                                       VerticalAlignment="Center" />
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,-1,0,0" />
                         </StackPanel>
 
+                        <!-- Right visual: waveform (when media active) or status badge + close button -->
                         <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
-                                    VerticalAlignment="Center">
+                                    VerticalAlignment="Center"
+                                    Margin="8,0,0,0">
+                            <StackPanel x:Name="CompactWaveformPanel"
+                                        Orientation="Horizontal"
+                                        Height="16"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                <Border x:Name="WaveBar0" Width="2.5" Height="4" CornerRadius="1.25" Margin="0,0,2,0" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
+                                <Border x:Name="WaveBar1" Width="2.5" Height="6" CornerRadius="1.25" Margin="0,0,2,0" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
+                                <Border x:Name="WaveBar2" Width="2.5" Height="5" CornerRadius="1.25" Margin="0,0,2,0" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
+                                <Border x:Name="WaveBar3" Width="2.5" Height="7" CornerRadius="1.25" Margin="0,0,2,0" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
+                                <Border x:Name="WaveBar4" Width="2.5" Height="4" CornerRadius="1.25" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
+                            </StackPanel>
+
                             <Border x:Name="StatusBadge"
                                     Background="{StaticResource VisorAccentSoftBrush}"
                                     CornerRadius="8"
@@ -164,36 +225,274 @@
                             </UniformGrid>
                         </Border>
 
-                        <!-- Active tab stage card -->
-                        <Border Grid.Row="1"
-                                Margin="0,10,0,8"
-                                Background="{StaticResource VisorCardBrush}"
-                                BorderBrush="{StaticResource VisorSubtleBorderBrush}"
-                                BorderThickness="1"
-                                CornerRadius="12"
-                                Padding="14,12">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-                                <TextBlock x:Name="TabTitleText"
-                                           Grid.Row="0"
-                                           Text="Now Playing"
-                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                           FontSize="13"
-                                           FontWeight="SemiBold"
-                                           Foreground="{StaticResource VisorTextPrimaryBrush}" />
-                                <TextBlock x:Name="TabDescriptionText"
-                                           Grid.Row="1"
-                                           Margin="0,4,0,0"
-                                           TextWrapping="Wrap"
-                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                           FontSize="11.5"
-                                           Foreground="{StaticResource VisorTextSecondaryBrush}"
-                                           Text="Stage 2 will connect Spotify, YouTube, and system media controls with live album art, waveform metering, and audio output switching." />
-                            </Grid>
-                        </Border>
+                        <!-- Tab content area -->
+                        <Grid Grid.Row="1" Margin="0,8,0,6">
+                            <!-- TAB 0: NOW PLAYING -->
+                            <Border x:Name="NowPlayingCard"
+                                    Background="{StaticResource VisorCardBrush}"
+                                    BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="12,10">
+                                <Grid>
+                                    <!-- Active Now Playing view -->
+                                    <Grid x:Name="NowPlayingActiveGrid">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <!-- Multi-session switcher (visible when 2+ media apps active) -->
+                                        <StackPanel x:Name="SessionSwitcherPanel"
+                                                    Grid.Row="0"
+                                                    Orientation="Horizontal"
+                                                    Margin="0,0,0,7"
+                                                    Visibility="Collapsed" />
+
+                                        <!-- Artwork + Metadata + Transport controls -->
+                                        <Grid Grid.Row="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border Grid.Column="0"
+                                                    Width="56"
+                                                    Height="56"
+                                                    CornerRadius="10"
+                                                    Background="#1AFFFFFF"
+                                                    BorderBrush="#1FFFFFFF"
+                                                    BorderThickness="1"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,11,0">
+                                                <Grid>
+                                                    <TextBlock x:Name="ExpandedArtFallback"
+                                                               Text="♪"
+                                                               FontSize="22"
+                                                               Foreground="{StaticResource VisorAccentBrush}"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="Center" />
+                                                    <Image x:Name="ExpandedArtImage"
+                                                           Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                                </Grid>
+                                            </Border>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                <Border x:Name="ExpandedSourceBadge"
+                                                        HorizontalAlignment="Left"
+                                                        Background="#2238BDF8"
+                                                        CornerRadius="5"
+                                                        Padding="6,1.5"
+                                                        Margin="0,0,0,3">
+                                                    <TextBlock x:Name="ExpandedSourceText"
+                                                               Text="Spotify"
+                                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                               FontSize="9.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource VisorAccentBrush}" />
+                                                </Border>
+                                                <TextBlock x:Name="ExpandedTrackTitle"
+                                                           Text="Nothing Playing"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="13.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <TextBlock x:Name="ExpandedTrackArtist"
+                                                           Text="Play media in Spotify, YouTube, or VLC"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="2"
+                                                        Orientation="Horizontal"
+                                                        VerticalAlignment="Center">
+                                                <Button x:Name="PrevTrackButton"
+                                                        Style="{StaticResource VisorTransportButtonStyle}"
+                                                        ToolTip="Previous"
+                                                        Click="PrevTrackButton_Click">
+                                                    <TextBlock Text="⏮" FontSize="12" />
+                                                </Button>
+                                                <Button x:Name="PlayPauseButton"
+                                                        Style="{StaticResource VisorPlayButtonStyle}"
+                                                        Margin="4,0"
+                                                        ToolTip="Play / Pause"
+                                                        Click="PlayPauseButton_Click">
+                                                    <TextBlock x:Name="PlayPauseGlyph" Text="▶" FontSize="13" />
+                                                </Button>
+                                                <Button x:Name="NextTrackButton"
+                                                        Style="{StaticResource VisorTransportButtonStyle}"
+                                                        ToolTip="Next"
+                                                        Click="NextTrackButton_Click">
+                                                    <TextBlock Text="⏭" FontSize="12" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <!-- Interactive scrub bar -->
+                                        <Grid Grid.Row="2" Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock x:Name="ElapsedTimeText"
+                                                       Grid.Column="0"
+                                                       Text="0:00"
+                                                       Width="36"
+                                                       FontFamily="Consolas, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+
+                                            <Slider x:Name="ScrubSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource VisorSliderStyle}"
+                                                    Minimum="0"
+                                                    Maximum="100"
+                                                    Value="0"
+                                                    Margin="6,0"
+                                                    PreviewMouseLeftButtonDown="ScrubSlider_PreviewMouseLeftButtonDown"
+                                                    PreviewMouseLeftButtonUp="ScrubSlider_PreviewMouseLeftButtonUp"
+                                                    ValueChanged="ScrubSlider_ValueChanged" />
+
+                                            <TextBlock x:Name="DurationTimeText"
+                                                       Grid.Column="2"
+                                                       Text="0:00"
+                                                       Width="36"
+                                                       TextAlignment="Right"
+                                                       FontFamily="Consolas, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <!-- Volume + Core Audio Output Switcher row -->
+                                        <Grid Grid.Row="3" Margin="0,8,0,0" VerticalAlignment="Bottom">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Button x:Name="MuteButton"
+                                                    Grid.Column="0"
+                                                    Style="{StaticResource VisorTransportButtonStyle}"
+                                                    Width="24"
+                                                    Height="24"
+                                                    ToolTip="Mute / Unmute"
+                                                    Click="MuteButton_Click">
+                                                <TextBlock x:Name="MuteGlyph" Text="🔊" FontSize="11.5" />
+                                            </Button>
+
+                                            <Slider x:Name="VolumeSlider"
+                                                    Grid.Column="1"
+                                                    Style="{StaticResource VisorSliderStyle}"
+                                                    Minimum="0"
+                                                    Maximum="100"
+                                                    Value="50"
+                                                    Margin="4,0,6,0"
+                                                    ValueChanged="VolumeSlider_ValueChanged" />
+
+                                            <TextBlock x:Name="VolumePercentText"
+                                                       Grid.Column="2"
+                                                       Text="50%"
+                                                       Width="32"
+                                                       FontFamily="Consolas, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+
+                                            <Button x:Name="OutputDeviceButton"
+                                                    Grid.Column="3"
+                                                    HorizontalAlignment="Right"
+                                                    Style="{StaticResource VisorPillChipButtonStyle}"
+                                                    MaxWidth="210"
+                                                    ToolTip="Switch Audio Output Device"
+                                                    Click="OutputDeviceButton_Click">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="🎧 " FontSize="10.5" VerticalAlignment="Center" />
+                                                    <TextBlock x:Name="OutputDeviceButtonText"
+                                                               Text="Audio Output"
+                                                               MaxWidth="156"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               VerticalAlignment="Center" />
+                                                    <TextBlock Text=" ▾" FontSize="10" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                    </Grid>
+
+                                    <!-- Zero-focus-steal inline Audio Output Device picker overlay -->
+                                    <Border x:Name="OutputDeviceOverlay"
+                                            Visibility="Collapsed"
+                                            Background="#FA0F141F"
+                                            CornerRadius="10"
+                                            Padding="10,8">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+                                            <Grid Grid.Row="0" Margin="0,0,0,6">
+                                                <TextBlock Text="Audio Output Device"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <Button HorizontalAlignment="Right"
+                                                        Style="{StaticResource VisorCloseButtonStyle}"
+                                                        Click="CloseOutputOverlayButton_Click">
+                                                    <TextBlock Text="✕" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+                                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                                                <StackPanel x:Name="OutputDeviceListPanel" />
+                                            </ScrollViewer>
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- TABS 1..3: Placeholder cards for Stages 4-6 -->
+                            <Border x:Name="PlaceholderCard"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource VisorCardBrush}"
+                                    BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="14,12">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock x:Name="TabTitleText"
+                                               Grid.Row="0"
+                                               Text="Temporary File Shelf"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="13"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                    <TextBlock x:Name="TabDescriptionText"
+                                               Grid.Row="1"
+                                               Margin="0,4,0,0"
+                                               TextWrapping="Wrap"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource VisorTextSecondaryBrush}" />
+                                </Grid>
+                            </Border>
+                        </Grid>
 
                         <!-- Footer status / shortcut hints -->
                         <Grid Grid.Row="2">

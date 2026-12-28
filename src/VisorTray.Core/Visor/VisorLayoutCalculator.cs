@@ -41,21 +41,21 @@ public readonly record struct VisorFrameState(
 public static class VisorLayoutCalculator
 {
     public const double CanvasWidth = 640.0;
-    public const double CanvasHeight = 320.0;
+    public const double CanvasHeight = 360.0;
 
     public const double FloatingTopMargin = 8.0;
 
     public const double EdgeStripWidth = 148.0;
     public const double EdgeStripHeight = 6.0;
 
-    public const double CompactWidth = 224.0;
+    public const double CompactWidth = 246.0;
     public const double CompactHeight = 34.0;
 
-    public const double PeekWidth = 316.0;
-    public const double PeekHeight = 44.0;
+    public const double PeekWidth = 344.0;
+    public const double PeekHeight = 48.0;
 
-    public const double ExpandedWidth = 468.0;
-    public const double ExpandedHeight = 224.0;
+    public const double ExpandedWidth = 480.0;
+    public const double ExpandedHeight = 272.0;
 
     public static VisorTargetMetrics GetTargetMetrics(VisorVisualState state, VisorStyle style)
     {

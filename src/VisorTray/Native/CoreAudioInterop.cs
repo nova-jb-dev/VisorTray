@@ -1,0 +1,270 @@
+using System.Runtime.InteropServices;
+
+namespace VisorTray.Native;
+
+internal static class CoreAudioInterop
+{
+    public const uint DeviceStateActive = 0x00000001;
+    public const uint ClsCtxAll = 0x17;
+    public const uint StgmRead = 0x00000000;
+
+    public static readonly Guid ClsidMMDeviceEnumerator = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
+    public static readonly Guid ClsidPolicyConfigClient = new("870AF99C-171D-4F9E-AF0D-E63DF40C2BC9");
+    public static readonly Guid IidIAudioMeterInformation = new("C02216F6-8C67-4B5B-9D00-D008E73E0064");
+    public static readonly Guid IidIAudioEndpointVolume = new("5CDF2C82-841E-4546-9722-0CF74078229A");
+
+    public static readonly PropertyKey PkeyDeviceFriendlyName = new(
+        new Guid("A45C254E-DF1C-4EFD-8020-67D146A850E0"), 14);
+
+    public enum EDataFlow
+    {
+        Render = 0,
+        Capture = 1,
+        All = 2
+    }
+
+    public enum ERole
+    {
+        Console = 0,
+        Multimedia = 1,
+        Communications = 2
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PropertyKey
+    {
+        public Guid fmtid;
+        public uint pid;
+
+        public PropertyKey(Guid fmtid, uint pid)
+        {
+            this.fmtid = fmtid;
+            this.pid = pid;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PropVariant
+    {
+        public ushort vt;
+        public ushort wReserved1;
+        public ushort wReserved2;
+        public ushort wReserved3;
+        public nint ptr;
+        public nint ptr2;
+
+        public string? GetStringValue()
+        {
+            // VT_LPWSTR == 31
+            return vt == 31 && ptr != nint.Zero
+                ? Marshal.PtrToStringUni(ptr)
+                : null;
+        }
+    }
+
+    [DllImport("ole32.dll")]
+    public static extern int PropVariantClear(ref PropVariant pvar);
+
+    [ComImport]
+    [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IMMDeviceEnumerator
+    {
+        [PreserveSig]
+        int EnumAudioEndpoints(EDataFlow dataFlow, uint dwStateMask, out IMMDeviceCollection ppDevices);
+
+        [PreserveSig]
+        int GetDefaultAudioEndpoint(EDataFlow dataFlow, ERole role, out IMMDevice ppEndpoint);
+
+        [PreserveSig]
+        int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IMMDevice ppDevice);
+
+        [PreserveSig]
+        int RegisterEndpointNotificationCallback(IMMNotificationClient pClient);
+
+        [PreserveSig]
+        int UnregisterEndpointNotificationCallback(IMMNotificationClient pClient);
+    }
+
+    [ComImport]
+    [Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IMMDeviceCollection
+    {
+        [PreserveSig]
+        int GetCount(out uint pcDevices);
+
+        [PreserveSig]
+        int Item(uint nDevice, out IMMDevice ppDevice);
+    }
+
+    [ComImport]
+    [Guid("D666063F-1587-4E43-81F1-B948E807363F")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IMMDevice
+    {
+        [PreserveSig]
+        int Activate(
+            ref Guid iid,
+            uint dwClsCtx,
+            nint pActivationParams,
+            [MarshalAs(UnmanagedType.IUnknown)] out object ppInterface);
+
+        [PreserveSig]
+        int OpenPropertyStore(uint stgmAccess, out IPropertyStore ppProperties);
+
+        [PreserveSig]
+        int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);
+
+        [PreserveSig]
+        int GetState(out uint pdwState);
+    }
+
+    [ComImport]
+    [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPropertyStore
+    {
+        [PreserveSig]
+        int GetCount(out uint cProps);
+
+        [PreserveSig]
+        int GetAt(uint iProp, out PropertyKey pkey);
+
+        [PreserveSig]
+        int GetValue(ref PropertyKey key, out PropVariant pv);
+
+        [PreserveSig]
+        int SetValue(ref PropertyKey key, ref PropVariant propvar);
+
+        [PreserveSig]
+        int Commit();
+    }
+
+    [ComImport]
+    [Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IAudioMeterInformation
+    {
+        [PreserveSig]
+        int GetPeakValue(out float pfPeak);
+
+        [PreserveSig]
+        int GetMeteringChannelCount(out uint pnChannelCount);
+
+        [PreserveSig]
+        int GetChannelsPeakValues(uint u32ChannelCount, nint afPeakValues);
+
+        [PreserveSig]
+        int QueryHardwareSupport(out uint pdwHardwareSupportMask);
+    }
+
+    [ComImport]
+    [Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IAudioEndpointVolume
+    {
+        [PreserveSig]
+        int RegisterControlChangeNotify(nint pNotify);
+
+        [PreserveSig]
+        int UnregisterControlChangeNotify(nint pNotify);
+
+        [PreserveSig]
+        int GetChannelCount(out uint pnChannelCount);
+
+        [PreserveSig]
+        int SetMasterVolumeLevel(float fLevelDB, ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int SetMasterVolumeLevelScalar(float fLevel, ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int GetMasterVolumeLevel(out float pfLevelDB);
+
+        [PreserveSig]
+        int GetMasterVolumeLevelScalar(out float pfLevel);
+
+        [PreserveSig]
+        int SetChannelVolumeLevel(uint nChannel, float fLevelDB, ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int SetChannelVolumeLevelScalar(uint nChannel, float fLevel, ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int GetChannelVolumeLevel(uint nChannel, out float pfLevelDB);
+
+        [PreserveSig]
+        int GetChannelVolumeLevelScalar(uint nChannel, out float pfLevel);
+
+        [PreserveSig]
+        int SetMute([MarshalAs(UnmanagedType.Bool)] bool bMute, ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int GetMute([MarshalAs(UnmanagedType.Bool)] out bool pbMute);
+
+        [PreserveSig]
+        int GetVolumeStepInfo(out uint pnStep, out uint pnStepCount);
+
+        [PreserveSig]
+        int VolumeStepUp(ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int VolumeStepDown(ref Guid pguidEventContext);
+
+        [PreserveSig]
+        int QueryHardwareSupport(out uint pdwHardwareSupportMask);
+
+        [PreserveSig]
+        int GetVolumeRange(out float pflVolumeMindB, out float pflVolumeMaxdB, out float pflVolumeIncrementdB);
+    }
+
+    [ComImport]
+    [Guid("7991EEC9-7E89-4D85-8390-6C703CEC60C0")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IMMNotificationClient
+    {
+        void OnDeviceStateChanged([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId, uint dwNewState);
+        void OnDeviceAdded([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId);
+        void OnDeviceRemoved([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId);
+        void OnDefaultDeviceChanged(EDataFlow flow, ERole role, [MarshalAs(UnmanagedType.LPWStr)] string? pwstrDefaultDeviceId);
+        void OnPropertyValueChanged([MarshalAs(UnmanagedType.LPWStr)] string pwstrDeviceId, PropertyKey key);
+    }
+
+    [ComImport]
+    [Guid("F8679F50-850A-41CF-9C72-430F290290C8")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPolicyConfig
+    {
+        [PreserveSig] int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, out nint ppFormat);
+        [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int bDefault, out nint ppFormat);
+        [PreserveSig] int ResetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName);
+        [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, nint pEndpointFormat, nint mixFormat);
+        [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int bDefault, out long pmftDefaultPeriod, out long pmftMinimumPeriod);
+        [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, ref long pmftPeriod);
+        [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, out nint pMode);
+        [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, nint pMode);
+        [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, ref PropertyKey key, out PropVariant pv);
+        [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, ref PropertyKey key, ref PropVariant pv);
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string wszDeviceId, ERole eRole);
+        [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int bVisible);
+    }
+
+    [ComImport]
+    [Guid("568B9108-44BF-40B4-9006-86AFE5B5A620")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IPolicyConfigVista
+    {
+        [PreserveSig] int GetMixFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, out nint ppFormat);
+        [PreserveSig] int GetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int bDefault, out nint ppFormat);
+        [PreserveSig] int SetDeviceFormat([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, nint pEndpointFormat, nint mixFormat);
+        [PreserveSig] int GetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int bDefault, out long pmftDefaultPeriod, out long pmftMinimumPeriod);
+        [PreserveSig] int SetProcessingPeriod([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, ref long pmftPeriod);
+        [PreserveSig] int GetShareMode([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, out nint pMode);
+        [PreserveSig] int SetShareMode([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, nint pMode);
+        [PreserveSig] int GetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, ref PropertyKey key, out PropVariant pv);
+        [PreserveSig] int SetPropertyValue([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, ref PropertyKey key, ref PropVariant pv);
+        [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string wszDeviceId, ERole eRole);
+        [PreserveSig] int SetEndpointVisibility([MarshalAs(UnmanagedType.LPWStr)] string pszDeviceName, int bVisible);
+    }
+}

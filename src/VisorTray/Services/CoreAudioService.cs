@@ -1,0 +1,406 @@
+using System.Runtime.InteropServices;
+using VisorTray.Core.Media;
+using VisorTray.Native;
+
+namespace VisorTray.Services;
+
+/// <summary>
+/// Manages Windows Core Audio (WASAPI) default render endpoint metering, master volume,
+/// active output device enumeration, and default output device switching.
+/// </summary>
+internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient, IDisposable
+{
+    private readonly object _sync = new();
+    private CoreAudioInterop.IMMDeviceEnumerator? _enumerator;
+    private CoreAudioInterop.IMMDevice? _defaultDevice;
+    private CoreAudioInterop.IAudioMeterInformation? _meterInfo;
+    private CoreAudioInterop.IAudioEndpointVolume? _endpointVolume;
+    private bool _disposed;
+
+    public event EventHandler? AudioDevicesChanged;
+
+    public CoreAudioService()
+    {
+        try
+        {
+            Type? enumeratorType = Type.GetTypeFromCLSID(CoreAudioInterop.ClsidMMDeviceEnumerator);
+            if (enumeratorType is not null &&
+                Activator.CreateInstance(enumeratorType) is CoreAudioInterop.IMMDeviceEnumerator enumerator)
+            {
+                _enumerator = enumerator;
+                _enumerator.RegisterEndpointNotificationCallback(this);
+                BindDefaultEndpoint();
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("CoreAudio.Init", ex);
+        }
+    }
+
+    public float GetPeakLevel()
+    {
+        lock (_sync)
+        {
+            if (_disposed || _meterInfo is null)
+            {
+                return 0f;
+            }
+
+            try
+            {
+                if (_meterInfo.GetPeakValue(out float peak) == 0)
+                {
+                    return Math.Clamp(peak, 0f, 1f);
+                }
+            }
+            catch
+            {
+                // Device may have been invalidated during a switch; ignore until rebind
+            }
+
+            return 0f;
+        }
+    }
+
+    public (float Level, bool IsMuted) GetMasterVolume()
+    {
+        lock (_sync)
+        {
+            if (_disposed || _endpointVolume is null)
+            {
+                return (0.5f, false);
+            }
+
+            try
+            {
+                float level = 0.5f;
+                bool muted = false;
+                _endpointVolume.GetMasterVolumeLevelScalar(out level);
+                _endpointVolume.GetMute(out muted);
+                return (Math.Clamp(level, 0f, 1f), muted);
+            }
+            catch
+            {
+                return (0.5f, false);
+            }
+        }
+    }
+
+    public void SetMasterVolume(float scalar)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _endpointVolume is null)
+            {
+                return;
+            }
+
+            try
+            {
+                Guid context = Guid.Empty;
+                _endpointVolume.SetMasterVolumeLevelScalar(Math.Clamp(scalar, 0f, 1f), ref context);
+            }
+            catch
+            {
+                // Ignore transient COM errors
+            }
+        }
+    }
+
+    public void ToggleMute()
+    {
+        lock (_sync)
+        {
+            if (_disposed || _endpointVolume is null)
+            {
+                return;
+            }
+
+            try
+            {
+                if (_endpointVolume.GetMute(out bool muted) == 0)
+                {
+                    Guid context = Guid.Empty;
+                    _endpointVolume.SetMute(!muted, ref context);
+                }
+            }
+            catch
+            {
+                // Ignore transient COM errors
+            }
+        }
+    }
+
+    public IReadOnlyList<AudioOutputDeviceInfo> GetOutputDevices()
+    {
+        lock (_sync)
+        {
+            var result = new List<AudioOutputDeviceInfo>();
+            if (_disposed || _enumerator is null)
+            {
+                return result;
+            }
+
+            string? defaultId = null;
+            if (_defaultDevice is not null)
+            {
+                try { _defaultDevice.GetId(out defaultId); } catch { /* ignore */ }
+            }
+
+            CoreAudioInterop.IMMDeviceCollection? collection = null;
+            try
+            {
+                if (_enumerator.EnumAudioEndpoints(
+                        CoreAudioInterop.EDataFlow.Render,
+                        CoreAudioInterop.DeviceStateActive,
+                        out collection) != 0 || collection is null)
+                {
+                    return result;
+                }
+
+                collection.GetCount(out uint count);
+                for (uint i = 0; i < count; i++)
+                {
+                    CoreAudioInterop.IMMDevice? device = null;
+                    try
+                    {
+                        if (collection.Item(i, out device) != 0 || device is null)
+                        {
+                            continue;
+                        }
+
+                        device.GetId(out string id);
+                        string friendlyName = GetDeviceFriendlyName(device) ?? "Audio Output";
+                        bool isDefault = string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
+                        result.Add(new AudioOutputDeviceInfo(id, friendlyName, isDefault));
+                    }
+                    finally
+                    {
+                        ReleaseCom(ref device);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                CrashLogger.Log("CoreAudio.Enum", ex);
+            }
+            finally
+            {
+                ReleaseCom(ref collection);
+            }
+
+            return result;
+        }
+    }
+
+    public bool SetDefaultOutputDevice(string deviceId)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return false;
+        }
+
+        object? policyObj = null;
+        try
+        {
+            Type? policyType = Type.GetTypeFromCLSID(CoreAudioInterop.ClsidPolicyConfigClient);
+            if (policyType is null)
+            {
+                return false;
+            }
+
+            policyObj = Activator.CreateInstance(policyType);
+            if (policyObj is CoreAudioInterop.IPolicyConfig policyConfig)
+            {
+                policyConfig.SetDefaultEndpoint(deviceId, CoreAudioInterop.ERole.Console);
+                policyConfig.SetDefaultEndpoint(deviceId, CoreAudioInterop.ERole.Multimedia);
+                policyConfig.SetDefaultEndpoint(deviceId, CoreAudioInterop.ERole.Communications);
+            }
+            else if (policyObj is CoreAudioInterop.IPolicyConfigVista policyVista)
+            {
+                policyVista.SetDefaultEndpoint(deviceId, CoreAudioInterop.ERole.Console);
+                policyVista.SetDefaultEndpoint(deviceId, CoreAudioInterop.ERole.Multimedia);
+                policyVista.SetDefaultEndpoint(deviceId, CoreAudioInterop.ERole.Communications);
+            }
+            else
+            {
+                return false;
+            }
+
+            RebindDefaultEndpoint();
+            AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("CoreAudio.SetDefault", ex);
+            return false;
+        }
+        finally
+        {
+            if (policyObj is not null && Marshal.IsComObject(policyObj))
+            {
+                Marshal.ReleaseComObject(policyObj);
+            }
+        }
+    }
+
+    private void RebindDefaultEndpoint()
+    {
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            ReleaseDefaultEndpointObjects();
+            BindDefaultEndpoint();
+        }
+    }
+
+    private void BindDefaultEndpoint()
+    {
+        if (_enumerator is null)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_enumerator.GetDefaultAudioEndpoint(
+                    CoreAudioInterop.EDataFlow.Render,
+                    CoreAudioInterop.ERole.Multimedia,
+                    out var device) != 0 || device is null)
+            {
+                return;
+            }
+
+            _defaultDevice = device;
+
+            Guid meterIid = CoreAudioInterop.IidIAudioMeterInformation;
+            if (_defaultDevice.Activate(ref meterIid, CoreAudioInterop.ClsCtxAll, nint.Zero, out object meterObj) == 0)
+            {
+                _meterInfo = meterObj as CoreAudioInterop.IAudioMeterInformation;
+            }
+
+            Guid volIid = CoreAudioInterop.IidIAudioEndpointVolume;
+            if (_defaultDevice.Activate(ref volIid, CoreAudioInterop.ClsCtxAll, nint.Zero, out object volObj) == 0)
+            {
+                _endpointVolume = volObj as CoreAudioInterop.IAudioEndpointVolume;
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("CoreAudio.Bind", ex);
+        }
+    }
+
+    private static string? GetDeviceFriendlyName(CoreAudioInterop.IMMDevice device)
+    {
+        CoreAudioInterop.IPropertyStore? store = null;
+        try
+        {
+            if (device.OpenPropertyStore(CoreAudioInterop.StgmRead, out store) != 0 || store is null)
+            {
+                return null;
+            }
+
+            var key = CoreAudioInterop.PkeyDeviceFriendlyName;
+            if (store.GetValue(ref key, out var pv) == 0)
+            {
+                try
+                {
+                    return pv.GetStringValue();
+                }
+                finally
+                {
+                    CoreAudioInterop.PropVariantClear(ref pv);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore property read errors
+        }
+        finally
+        {
+            ReleaseCom(ref store);
+        }
+
+        return null;
+    }
+
+    private void ReleaseDefaultEndpointObjects()
+    {
+        ReleaseCom(ref _meterInfo);
+        ReleaseCom(ref _endpointVolume);
+        ReleaseCom(ref _defaultDevice);
+    }
+
+    private static void ReleaseCom<T>(ref T? comObject) where T : class
+    {
+        if (comObject is not null)
+        {
+            if (Marshal.IsComObject(comObject))
+            {
+                Marshal.ReleaseComObject(comObject);
+            }
+
+            comObject = null;
+        }
+    }
+
+    // IMMNotificationClient callbacks (called on MTA audio notification thread)
+    public void OnDeviceStateChanged(string pwstrDeviceId, uint dwNewState)
+    {
+        RebindDefaultEndpoint();
+        AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void OnDeviceAdded(string pwstrDeviceId)
+    {
+        AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void OnDeviceRemoved(string pwstrDeviceId)
+    {
+        AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void OnDefaultDeviceChanged(CoreAudioInterop.EDataFlow flow, CoreAudioInterop.ERole role, string? pwstrDefaultDeviceId)
+    {
+        if (flow == CoreAudioInterop.EDataFlow.Render &&
+            role is CoreAudioInterop.ERole.Multimedia or CoreAudioInterop.ERole.Console)
+        {
+            RebindDefaultEndpoint();
+            AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    public void OnPropertyValueChanged(string pwstrDeviceId, CoreAudioInterop.PropertyKey key)
+    {
+        // Only care about friendly name updates if needed; skip high-frequency property noise
+    }
+
+    public void Dispose()
+    {
+        lock (_sync)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_enumerator is not null)
+            {
+                try { _enumerator.UnregisterEndpointNotificationCallback(this); } catch { /* ignore */ }
+            }
+
+            ReleaseDefaultEndpointObjects();
+            ReleaseCom(ref _enumerator);
+        }
+    }
+}

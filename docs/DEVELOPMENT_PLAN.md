@@ -10,7 +10,7 @@
 - **Calendar Priority:** Classic Outlook desktop via local COM/MAPI (100% local, zero network calls) as the primary provider, with optional `.ics` file/URL fallback.
 - **Core UX Constraints:**
   - **System-tray & startup app only:** VisorTray never appears as a running app in the Windows taskbar or `Alt+Tab` (`ShowInTaskbar=False`, `WS_EX_TOOLWINDOW`); it lives solely in the system tray, the top-edge visor, and Windows Startup (`--startup`).
-  - **Tray-driven Settings:** Clicking the system tray icon provides a **Settings** entry (with cogwheel icon) that opens the dedicated **`VisorTray Settings`** window to configure the app.
+  - **Tray-driven Settings & Custom Tray Popout:** Left- or right-clicking the system tray icon opens a stylised, dark-themed custom WPF tray popout (PulseDesk-style, anchored above the tray) featuring quick status/toggles and a **Settings** cogwheel that opens the dedicated **`VisorTray Settings`** window.
   - **Primary monitor only:** On multi-monitor setups, the visor anchors exclusively to the Windows primary monitor (and automatically repositions if the primary monitor or DPI scaling changes).
 
 > **Workflow Rule:** Stop after every stage, publish/push the stage output on `v0.1.0-beta`, print the Windows test checklist, and wait for user confirmation before starting the next stage.
@@ -72,13 +72,14 @@
 - Automatic meeting link extraction for **Microsoft Teams**, **Zoom**, **Google Meet**, and **Webex** with one-click **Join**.
 - **Windows Test Gate 6:** Verify Classic Outlook meetings appear accurately, countdown updates cleanly, pre-meeting peek fires, and 1-click Join opens the meeting link (plus verify clean behavior when Outlook isn't running).
 
-## Stage 7 — Settings Window, Polish, Packaging & v0.1.0 Release Prep
-- Instant-save **`VisorTray Settings`** window (SnipSlate-style), launched from the **system tray** (click tray icon → Settings cogwheel): Appearance/Style, Idle mode, Live Shortcut capture with conflict checks, Privacy (`WDA_EXCLUDEFROMCAPTURE` + Privacy Mode), Module toggles, Calendar settings, and **Start with Windows** (`--startup`).
-- Final app icon (`src/VisorTray/Assets/VisorTray.png` & `.ico`).
+## Stage 7 — Custom Tray Popout, Settings Window, Polish, Packaging & v0.1.0 Release Prep
+- **Stylised Custom System Tray Popout (`TrayFlyoutWindow`):** Replaces the default WinForms menu with a dark, rounded PulseDesk-style WPF popout anchored neatly above the system tray on left- or right-click — showing live VisorTray status, quick toggles (Style, Idle Mode, Privacy Mode, Hide Visor), a **Settings** cogwheel button, and Exit.
+- Instant-save **`VisorTray Settings`** window (SnipSlate-style), launched from the tray popout's **Settings** cogwheel: Appearance/Style, Idle mode, Live Shortcut capture with conflict checks, Privacy (`WDA_EXCLUDEFROMCAPTURE` + Privacy Mode), Module toggles, Calendar settings, and **Start with Windows** (`--startup`).
+- **Brackley Dev Icon Concepts & Full Icon Pack:** Present minimalist two-tone vector icon concepts matching the Brackley Dev suite (SnipSlate / PulseDesk / SiteBrief / VoIPForge / SipSense / RecordReport) for user review, then generate the full icon pack (`svg/` + `png/{any-background,on-dark,on-light}` at 16–1024px + `visortray-profile-picture.png` + `visortray.ico` + embedded `src/VisorTray/Assets/VisorTray.png` & `.ico`).
 - Full `README.md` matching the SnipSlate template (Privacy & Network transparency section, Shortcuts table, Settings Reference, Build instructions, Screenshot slots).
 - Per-user **Inno Setup 6** script (`installer/VisorTray.iss` → `VisorTray-Setup.exe`, installs to `%LOCALAPPDATA%\Programs\VisorTray` with no admin prompt).
 - Final verification of `.github/workflows/release.yml` so pushing to `main` automatically attaches `VisorTray-Setup.exe` and `VisorTray.exe` to the latest GitHub Release.
-- **Windows Test Gate 7 (Final `v0.1.0` Sign-Off):** Clean test of portable `VisorTray.exe` and `VisorTray-Setup.exe`, tray-only presence (no taskbar icon), tray cogwheel → `VisorTray Settings`, Start with Windows, uninstall behavior, and RAM/CPU check → upon user confirmation, merge `v0.1.0-beta` to `main` and prepare clone to public `nova-jb-dev/VisorTray`.
+- **Windows Test Gate 7 (Final `v0.1.0` Sign-Off):** Clean test of portable `VisorTray.exe` and `VisorTray-Setup.exe`, tray-only presence (no taskbar icon), custom tray popout (left & right click) + cogwheel → `VisorTray Settings`, Start with Windows, uninstall behavior, and RAM/CPU check → upon user confirmation, merge `v0.1.0-beta` to `main` and prepare clone to public `nova-jb-dev/VisorTray`.
 
 ---
 

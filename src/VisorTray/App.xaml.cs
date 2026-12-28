@@ -25,6 +25,7 @@ public partial class App : Application
     private System.Windows.Forms.ToolStripMenuItem? _reduceMotionItem;
     private System.Windows.Forms.ToolStripMenuItem? _fullscreenHideItem;
     private System.Windows.Forms.ToolStripMenuItem? _captureExcludeItem;
+    private System.Windows.Forms.ToolStripMenuItem? _nowPlayingItem;
     private System.Windows.Forms.ToolStripMenuItem? _toggleHideItem;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -117,10 +118,12 @@ public partial class App : Application
         _reduceMotionItem = new System.Windows.Forms.ToolStripMenuItem("Reduce Motion", null, (_, _) => UpdateSettings(s => s.ReduceMotion = !s.ReduceMotion));
         _fullscreenHideItem = new System.Windows.Forms.ToolStripMenuItem("Auto-Hide in Fullscreen", null, (_, _) => UpdateSettings(s => s.HideInFullscreen = !s.HideInFullscreen));
         _captureExcludeItem = new System.Windows.Forms.ToolStripMenuItem("Exclude from Screen Capture", null, (_, _) => UpdateSettings(s => s.ExcludeFromScreenCapture = !s.ExcludeFromScreenCapture));
+        _nowPlayingItem = new System.Windows.Forms.ToolStripMenuItem("Now Playing Module", null, (_, _) => UpdateSettings(s => s.EnableNowPlaying = !s.EnableNowPlaying));
 
         menu.Items.Add(_reduceMotionItem);
         menu.Items.Add(_fullscreenHideItem);
         menu.Items.Add(_captureExcludeItem);
+        menu.Items.Add(_nowPlayingItem);
 
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("⚙  VisorTray Settings (Stage 7)", null, (_, _) => OpenSettingsFolder());
@@ -168,6 +171,7 @@ public partial class App : Application
         if (_reduceMotionItem is not null) _reduceMotionItem.Checked = _settings.ReduceMotion;
         if (_fullscreenHideItem is not null) _fullscreenHideItem.Checked = _settings.HideInFullscreen;
         if (_captureExcludeItem is not null) _captureExcludeItem.Checked = _settings.ExcludeFromScreenCapture;
+        if (_nowPlayingItem is not null) _nowPlayingItem.Checked = _settings.EnableNowPlaying;
         if (_toggleHideItem is not null && _visorWindow is not null)
         {
             _toggleHideItem.Checked = _visorWindow.IsManuallyHidden;

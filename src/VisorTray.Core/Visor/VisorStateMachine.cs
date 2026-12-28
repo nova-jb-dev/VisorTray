@@ -6,12 +6,14 @@ public sealed class VisorStateMachine
 {
     private VisorIdleMode _idleMode;
     private bool _isHovered;
+    private bool _isTransientPeek;
     private bool _isPinnedExpanded;
     private bool _isHiddenForFullscreen;
     private bool _isManuallyHidden;
 
     public VisorVisualState CurrentState { get; private set; }
     public bool IsPinnedExpanded => _isPinnedExpanded;
+    public bool IsTransientPeek => _isTransientPeek;
     public bool IsHiddenForFullscreen => _isHiddenForFullscreen;
     public bool IsManuallyHidden => _isManuallyHidden;
 
@@ -40,9 +42,21 @@ public sealed class VisorStateMachine
         UpdateState();
     }
 
+    public void SetTransientPeek(bool active)
+    {
+        if (_isTransientPeek == active)
+        {
+            return;
+        }
+
+        _isTransientPeek = active;
+        UpdateState();
+    }
+
     public void PinExpanded()
     {
         _isManuallyHidden = false;
+        _isTransientPeek = false;
         _isPinnedExpanded = true;
         UpdateState();
     }
@@ -51,6 +65,7 @@ public sealed class VisorStateMachine
     {
         _isPinnedExpanded = false;
         _isHovered = false;
+        _isTransientPeek = false;
         UpdateState();
     }
 
@@ -78,6 +93,7 @@ public sealed class VisorStateMachine
         {
             _isPinnedExpanded = false;
             _isHovered = false;
+            _isTransientPeek = false;
         }
 
         UpdateState();
@@ -95,6 +111,7 @@ public sealed class VisorStateMachine
         {
             _isPinnedExpanded = false;
             _isHovered = false;
+            _isTransientPeek = false;
         }
 
         UpdateState();
@@ -124,7 +141,7 @@ public sealed class VisorStateMachine
             return VisorVisualState.Expanded;
         }
 
-        if (_isHovered)
+        if (_isHovered || _isTransientPeek)
         {
             return VisorVisualState.Peek;
         }

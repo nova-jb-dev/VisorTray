@@ -158,6 +158,7 @@
                         Style="{StaticResource VisorTabButtonStyle}"
                         HorizontalContentAlignment="Stretch"
                         Padding="11,8"
+                        Margin="0,0,0,5"
                         Background="#12FFFFFF"
                         Foreground="{StaticResource VisorTextPrimaryBrush}"
                         Click="OpenClipboardButton_Click">
@@ -179,6 +180,38 @@
                                 VerticalAlignment="Center">
                             <TextBlock x:Name="ClipboardHotkeyHint"
                                        Text="Ctrl+Alt+V"
+                                       FontFamily="Consolas, Segoe UI"
+                                       FontSize="10"
+                                       Foreground="{StaticResource VisorTextSecondaryBrush}" />
+                        </Border>
+                    </Grid>
+                </Button>
+
+                <Button x:Name="OpenOmnisearchButton"
+                        Style="{StaticResource VisorTabButtonStyle}"
+                        HorizontalContentAlignment="Stretch"
+                        Padding="11,8"
+                        Background="#12FFFFFF"
+                        Foreground="{StaticResource VisorTextPrimaryBrush}"
+                        Click="OpenOmnisearchButton_Click">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Open Omnisearch"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0" />
+                        <Border Grid.Column="1"
+                                Background="#18FFFFFF"
+                                CornerRadius="5"
+                                Padding="6,2"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="OmnisearchHotkeyHint"
+                                       Text="Ctrl+Alt+K"
                                        FontFamily="Consolas, Segoe UI"
                                        FontSize="10"
                                        Foreground="{StaticResource VisorTextSecondaryBrush}" />

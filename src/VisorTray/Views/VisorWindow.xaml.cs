@@ -16,6 +16,7 @@ using VisorTray.Core.Clipboard;
 using VisorTray.Core.Downloads;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
+using VisorTray.Core.Omnisearch;
 using VisorTray.Core.Physics;
 using VisorTray.Core.Privacy;
 using VisorTray.Core.Settings;
@@ -56,12 +57,18 @@ public partial class VisorWindow : Window
     private readonly PowerStatusEvaluator _powerStatusEvaluator = new();
     private readonly LocalFileShelfStore _shelfStore = new();
     private readonly SqliteClipboardHistoryStore _clipboardStore = new();
+    private readonly OmnisearchEngine _omnisearchEngine = new();
+    private readonly WindowsAppIndexerService _appIndexer = new();
     private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _clipboardThumbCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImageSource?> _omnisearchIconCache = new(StringComparer.OrdinalIgnoreCase);
 
     private VisorHudKind _activeHudKind = VisorHudKind.None;
     private IReadOnlyList<ShelfItem> _shelfItems = Array.Empty<ShelfItem>();
     private IReadOnlyList<ClipboardEntry> _clipboardEntries = Array.Empty<ClipboardEntry>();
+    private IReadOnlyList<OmnisearchResult> _omnisearchResults = Array.Empty<OmnisearchResult>();
+    private int _omnisearchSelectedIndex;
+    private bool _isOmnisearchMode;
     private bool _isDraggingOut;
     private Point _dragStartPoint;
     private string[]? _pendingDragPaths;
@@ -120,6 +127,9 @@ public partial class VisorWindow : Window
     public bool IsPinnedExpanded => _stateMachine.IsPinnedExpanded;
     public bool IsManuallyHidden => _stateMachine.IsManuallyHidden;
     public event EventHandler? VisualStateChanged;
+    public Action? OpenSettingsRequested { get; set; }
+    public Action? OpenUserGuideRequested { get; set; }
+    public Action<Action<VisorSettings>>? MutateSettingsRequested { get; set; }
 
     public VisorWindow(VisorSettings settings)
     {
@@ -287,7 +297,9 @@ public partial class VisorWindow : Window
     {
         bool hotkeyChanged =
             !string.Equals(_settings.ToggleHotkey, updated.ToggleHotkey, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(_settings.ClipboardHotkey, updated.ClipboardHotkey, StringComparison.OrdinalIgnoreCase);
+            !string.Equals(_settings.ClipboardHotkey, updated.ClipboardHotkey, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_settings.OmnisearchHotkey, updated.OmnisearchHotkey, StringComparison.OrdinalIgnoreCase) ||
+            _settings.EnableOmnisearch != updated.EnableOmnisearch;
         bool captureChanged = _settings.ExcludeFromScreenCapture != updated.ExcludeFromScreenCapture;
         bool fullscreenChanged = _settings.HideInFullscreen != updated.HideInFullscreen;
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
@@ -320,6 +332,15 @@ public partial class VisorWindow : Window
         if (hotkeyChanged)
         {
             RegisterHotkeys();
+        }
+
+        if (!_settings.EnableOmnisearch && _isOmnisearchMode)
+        {
+            SetOmnisearchMode(false);
+        }
+        else if (_isOmnisearchMode)
+        {
+            RefreshOmnisearchResults();
         }
 
         if (nowPlayingChanged)
@@ -399,6 +420,8 @@ public partial class VisorWindow : Window
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
+        _activeDownloadPeek = null;
+        SetOmnisearchMode(false);
         CloseAudioDeviceOverlay();
         _stateMachine.Collapse();
     }
@@ -447,16 +470,43 @@ public partial class VisorWindow : Window
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
+        _activeDownloadPeek = null;
+        SetOmnisearchMode(false);
         SelectTab(2);
         _stateMachine.PinExpanded();
         _ = RefreshClipboardAsync();
     }
 
-    public (bool ToggleOk, bool ClipboardOk) TryApplyHotkeys(string toggleShortcut, string clipboardShortcut)
+    public void OpenOmnisearch()
+    {
+        if (!_settings.EnableOmnisearch)
+        {
+            return;
+        }
+
+        CaptureExternalForegroundWindow();
+        _hoverMonitorTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+        _activeDownloadPeek = null;
+
+        SetOmnisearchMode(true);
+        OmnisearchBox.Text = string.Empty;
+        _omnisearchSelectedIndex = 0;
+        _stateMachine.PinExpanded();
+        RefreshOmnisearchResults();
+        FocusOmnisearchInput();
+        _ = EnsureAppsIndexedAndRefreshAsync();
+    }
+
+    public (bool ToggleOk, bool ClipboardOk, bool OmnisearchOk) TryApplyHotkeys(
+        string toggleShortcut,
+        string clipboardShortcut,
+        string omnisearchShortcut)
     {
         if (_hotkeyService is null)
         {
-            return (true, true);
+            return (true, true, true);
         }
 
         bool toggleOk = _hotkeyService.Register(
@@ -465,7 +515,15 @@ public partial class VisorWindow : Window
             () =>
             {
                 CaptureExternalForegroundWindow();
-                _stateMachine.TogglePinnedExpanded();
+                if (_stateMachine.IsPinnedExpanded && _isOmnisearchMode)
+                {
+                    SetOmnisearchMode(false);
+                }
+                else
+                {
+                    SetOmnisearchMode(false);
+                    _stateMachine.TogglePinnedExpanded();
+                }
             });
 
         bool clipboardOk = _hotkeyService.Register(
@@ -473,7 +531,7 @@ public partial class VisorWindow : Window
             clipboardShortcut,
             () =>
             {
-                if (_stateMachine.IsPinnedExpanded && _activeTabIndex == 2)
+                if (_stateMachine.IsPinnedExpanded && !_isOmnisearchMode && _activeTabIndex == 2)
                 {
                     Collapse();
                 }
@@ -483,7 +541,30 @@ public partial class VisorWindow : Window
                 }
             });
 
-        return (toggleOk, clipboardOk);
+        bool omnisearchOk = true;
+        if (_settings.EnableOmnisearch)
+        {
+            omnisearchOk = _hotkeyService.Register(
+                GlobalHotkeyService.OmnisearchHotkeyId,
+                omnisearchShortcut,
+                () =>
+                {
+                    if (_stateMachine.IsPinnedExpanded && _isOmnisearchMode)
+                    {
+                        Collapse();
+                    }
+                    else
+                    {
+                        OpenOmnisearch();
+                    }
+                });
+        }
+        else
+        {
+            _hotkeyService.Unregister(GlobalHotkeyService.OmnisearchHotkeyId);
+        }
+
+        return (toggleOk, clipboardOk, omnisearchOk);
     }
 
     public void SuspendHotkeys()
@@ -525,7 +606,7 @@ public partial class VisorWindow : Window
 
     private void RegisterHotkeys()
     {
-        TryApplyHotkeys(_settings.ToggleHotkey, _settings.ClipboardHotkey);
+        TryApplyHotkeys(_settings.ToggleHotkey, _settings.ClipboardHotkey, _settings.OmnisearchHotkey);
     }
 
     private void CaptureExternalForegroundWindow()
@@ -565,6 +646,7 @@ public partial class VisorWindow : Window
         }
         else
         {
+            SetOmnisearchMode(false);
             CloseAudioDeviceOverlay();
             ShelfDropOverlay.Visibility = Visibility.Collapsed;
             if (state == VisorVisualState.Hidden)
@@ -1002,8 +1084,12 @@ public partial class VisorWindow : Window
 
             if (isExpanded)
             {
-                HeaderPrimaryText.Text = "VisorTray";
+                HeaderPrimaryText.Text = _isOmnisearchMode ? "VisorTray · Omnisearch" : "VisorTray";
                 StatusBadge.Visibility = Visibility.Collapsed;
+                OmnisearchHeaderButton.Visibility = _settings.EnableOmnisearch ? Visibility.Visible : Visibility.Collapsed;
+                OmnisearchHeaderButton.ToolTip = _isOmnisearchMode
+                    ? "Back to tabs"
+                    : $"Omnisearch ({_settings.OmnisearchHotkey})";
                 CollapseButton.Visibility = Visibility.Visible;
             }
             else if (isPeek)
@@ -1011,10 +1097,12 @@ public partial class VisorWindow : Window
                 HeaderPrimaryText.Text = "VisorTray · Click to pin";
                 StatusBadgeText.Text = _settings.ToggleHotkey;
                 StatusBadge.Visibility = Visibility.Visible;
+                OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
                 CollapseButton.Visibility = Visibility.Collapsed;
             }
             else
             {
+                OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
                 string? meetingBadge = _settings.EnableCalendar ? _calendarService?.Summary.CompactBadgeText : null;
                 bool meetingOngoing = _settings.EnableCalendar && (_calendarService?.Summary.IsHighlightOngoing ?? false);
 
@@ -1059,8 +1147,12 @@ public partial class VisorWindow : Window
 
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
-        FooterModeText.Text = $"{styleLabel} · {idleLabel}";
-        FooterHintText.Text = $"{_settings.ToggleHotkey} · Esc to close";
+        FooterModeText.Text = _isOmnisearchMode
+            ? "↑↓ Select · Enter Run · Tab Prefix"
+            : $"{styleLabel} · {idleLabel}";
+        FooterHintText.Text = _isOmnisearchMode
+            ? $"{_settings.OmnisearchHotkey} · Esc to close"
+            : $"{_settings.ToggleHotkey} · Esc to close";
     }
 
     private void UpdateExpandedNowPlayingUi(MediaSessionSnapshot? active, IReadOnlyList<MediaSessionSnapshot> allSessions)
@@ -1926,12 +2018,15 @@ public partial class VisorWindow : Window
     {
         if (msg == NativeMethods.WmMouseActivate)
         {
-            // Allow activation ONLY when the user clicks directly into the Clipboard search box to type
+            // Allow activation when interacting with Omnisearch or typing into the Clipboard search box
             if (_stateMachine.IsPinnedExpanded &&
-                _activeTabIndex == 2 &&
-                IsCursorOverElement(ClipboardSearchBox))
+                (_isOmnisearchMode || (_activeTabIndex == 2 && IsCursorOverElement(ClipboardSearchBox))))
             {
-                CaptureExternalForegroundWindow();
+                if (!_isOmnisearchMode)
+                {
+                    CaptureExternalForegroundWindow();
+                }
+
                 handled = true;
                 return (nint)NativeMethods.MaActivate;
             }
@@ -2071,6 +2166,7 @@ public partial class VisorWindow : Window
         // When expanded and viewing scrollable lists, let the ScrollViewer handle the wheel
         if (_stateMachine.IsPinnedExpanded &&
             (OutputDeviceOverlay.Visibility == Visibility.Visible ||
+             (_isOmnisearchMode && OmnisearchResultsScroller.IsMouseOver) ||
              (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver) ||
              (_activeTabIndex == 2 && ClipboardItemsScroller.IsMouseOver) ||
              (_activeTabIndex == 3 && CalendarItemsScroller.IsMouseOver)))
@@ -3431,6 +3527,494 @@ public partial class VisorWindow : Window
         {
             SelectTab(index);
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Stage 8C: Visor Omnisearch & Quick Actions Command Bar
+    // -------------------------------------------------------------------------
+
+    private void SetOmnisearchMode(bool active)
+    {
+        bool changed = _isOmnisearchMode != active;
+        _isOmnisearchMode = active;
+
+        if (_hwnd != 0)
+        {
+            // Temporarily allow keyboard focus ONLY while Omnisearch is active; restore WS_EX_NOACTIVATE immediately on exit
+            NativeMethods.SetVisorNoActivate(_hwnd, noActivate: !active);
+        }
+
+        ModuleTabBarBorder.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        ModuleTabContentGrid.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        OmnisearchOverlayPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+
+        if (changed)
+        {
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void FocusOmnisearchInput()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!_isOmnisearchMode || !_stateMachine.IsPinnedExpanded)
+            {
+                return;
+            }
+
+            if (_hwnd != 0)
+            {
+                NativeMethods.SetVisorNoActivate(_hwnd, noActivate: false);
+                NativeMethods.SetForegroundWindow(_hwnd);
+            }
+
+            Activate();
+            OmnisearchBox.Focus();
+            Keyboard.Focus(OmnisearchBox);
+            OmnisearchBox.CaretIndex = OmnisearchBox.Text.Length;
+        });
+    }
+
+    private async Task EnsureAppsIndexedAndRefreshAsync(bool forceRefresh = false)
+    {
+        await _appIndexer.EnsureIndexedAsync(forceRefresh);
+        if (_isOmnisearchMode)
+        {
+            await Dispatcher.InvokeAsync(RefreshOmnisearchResults);
+        }
+    }
+
+    private void OmnisearchHeaderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isOmnisearchMode)
+        {
+            SetOmnisearchMode(false);
+            return;
+        }
+
+        OpenOmnisearch();
+    }
+
+    private void OmnisearchBackToTabsButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetOmnisearchMode(false);
+    }
+
+    private void OmnisearchClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        OmnisearchBox.Text = string.Empty;
+        OmnisearchBox.Focus();
+    }
+
+    private void OmnisearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        bool hasText = !string.IsNullOrEmpty(OmnisearchBox.Text);
+        OmnisearchPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        OmnisearchClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        _omnisearchSelectedIndex = 0;
+        RefreshOmnisearchResults();
+    }
+
+    private void OmnisearchBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Collapse();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Down)
+        {
+            if (_omnisearchResults.Count > 0)
+            {
+                _omnisearchSelectedIndex = (_omnisearchSelectedIndex + 1) % _omnisearchResults.Count;
+                RenderOmnisearchResults();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Up)
+        {
+            if (_omnisearchResults.Count > 0)
+            {
+                _omnisearchSelectedIndex = (_omnisearchSelectedIndex - 1 + _omnisearchResults.Count) % _omnisearchResults.Count;
+                RenderOmnisearchResults();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Tab)
+        {
+            if (_omnisearchResults.Count > 0 && _omnisearchSelectedIndex < _omnisearchResults.Count)
+            {
+                OmnisearchResult selected = _omnisearchResults[_omnisearchSelectedIndex];
+                if (selected.ActionType == OmnisearchActionType.FillQueryPrefix)
+                {
+                    OmnisearchBox.Text = selected.Payload;
+                    OmnisearchBox.CaretIndex = OmnisearchBox.Text.Length;
+                    e.Handled = true;
+                }
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (_omnisearchResults.Count > 0 && _omnisearchSelectedIndex < _omnisearchResults.Count)
+            {
+                ExecuteOmnisearchResult(_omnisearchResults[_omnisearchSelectedIndex]);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void RefreshOmnisearchResults()
+    {
+        var ctx = new OmnisearchContext(
+            RawQuery: OmnisearchBox.Text ?? string.Empty,
+            SearchEngine: _settings.SearchEngine,
+            Apps: _appIndexer.CachedApps,
+            ClipboardEntries: _clipboardEntries,
+            PrivacyMode: _settings.PrivacyMode);
+
+        _omnisearchResults = _omnisearchEngine.Search(ctx, maxResults: 8);
+        if (_omnisearchSelectedIndex >= _omnisearchResults.Count)
+        {
+            _omnisearchSelectedIndex = 0;
+        }
+
+        RenderOmnisearchResults();
+    }
+
+    private void RenderOmnisearchResults()
+    {
+        OmnisearchResultsPanel.Children.Clear();
+
+        if (_omnisearchResults.Count == 0)
+        {
+            OmnisearchResultsScroller.Visibility = Visibility.Collapsed;
+            OmnisearchEmptyState.Visibility = Visibility.Visible;
+            return;
+        }
+
+        OmnisearchEmptyState.Visibility = Visibility.Collapsed;
+        OmnisearchResultsScroller.Visibility = Visibility.Visible;
+
+        Brush selectedBg = ParseSoftBrush("#38BDF8", 0x28);
+        Brush selectedBorder = ParseSoftBrush("#38BDF8", 0x55);
+        Brush normalBg = System.Windows.Media.Brushes.Transparent;
+        Brush textPrimary = (Brush)FindResource("VisorTextPrimaryBrush");
+        Brush textMuted = (Brush)FindResource("VisorTextMutedBrush");
+        Brush accentBrush = (Brush)FindResource("VisorAccentBrush");
+
+        FrameworkElement? selectedElement = null;
+
+        for (int i = 0; i < _omnisearchResults.Count; i++)
+        {
+            OmnisearchResult item = _omnisearchResults[i];
+            bool isSelected = i == _omnisearchSelectedIndex;
+            int capturedIndex = i;
+
+            var rowBorder = new Border
+            {
+                Background = isSelected ? selectedBg : normalBg,
+                BorderBrush = isSelected ? selectedBorder : System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, 0, 0, 3),
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // Left icon box (real Windows shell icon for .lnk apps, crisp white symbol otherwise)
+            var iconBox = new Border
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(6),
+                Background = ParseSoftBrush("#FFFFFF", 0x10),
+                Margin = new Thickness(0, 0, 9, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ClipToBounds = true
+            };
+
+            ImageSource? appIcon = GetCachedOmnisearchIcon(item.IconPath);
+            if (appIcon is not null)
+            {
+                iconBox.Child = new Image
+                {
+                    Source = appIcon,
+                    Width = 18,
+                    Height = 18,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+            else
+            {
+                iconBox.Child = new TextBlock
+                {
+                    Text = item.Glyph,
+                    FontFamily = new System.Windows.Media.FontFamily("Segoe UI Symbol, Segoe UI Emoji, Segoe UI"),
+                    FontSize = 12,
+                    Foreground = item.Kind == OmnisearchResultKind.Calculator
+                        ? ParseBrush("#4ADE80", "#4ADE80")
+                        : textPrimary,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+
+            Grid.SetColumn(iconBox, 0);
+            grid.Children.Add(iconBox);
+
+            // Center title + subtitle
+            var textStack = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            textStack.Children.Add(new TextBlock
+            {
+                Text = item.Title,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+                FontSize = 11.5,
+                FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Medium,
+                Foreground = item.Kind == OmnisearchResultKind.Calculator
+                    ? ParseBrush("#86EFAC", "#86EFAC")
+                    : textPrimary,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            textStack.Children.Add(new TextBlock
+            {
+                Text = item.Subtitle,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+                FontSize = 9.5,
+                Foreground = textMuted,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(textStack, 1);
+            grid.Children.Add(textStack);
+
+            // Right category badge + Enter hint on selected row
+            var rightStack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var badge = new Border
+            {
+                Background = isSelected ? ParseSoftBrush("#38BDF8", 0x33) : ParseSoftBrush("#FFFFFF", 0x12),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(6, 1.5, 6, 1.5),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            badge.Child = new TextBlock
+            {
+                Text = item.BadgeText,
+                FontFamily = new System.Windows.Media.FontFamily("Consolas, Segoe UI"),
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = isSelected ? accentBrush : textMuted
+            };
+            rightStack.Children.Add(badge);
+
+            if (isSelected)
+            {
+                rightStack.Children.Add(new TextBlock
+                {
+                    Text = "↵",
+                    FontSize = 11,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = accentBrush,
+                    Margin = new Thickness(6, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+
+            Grid.SetColumn(rightStack, 2);
+            grid.Children.Add(rightStack);
+
+            rowBorder.Child = grid;
+
+            rowBorder.MouseEnter += (_, _) =>
+            {
+                if (_omnisearchSelectedIndex != capturedIndex)
+                {
+                    _omnisearchSelectedIndex = capturedIndex;
+                    RenderOmnisearchResults();
+                }
+            };
+
+            rowBorder.MouseLeftButtonDown += (_, args) =>
+            {
+                args.Handled = true;
+                ExecuteOmnisearchResult(item);
+            };
+
+            OmnisearchResultsPanel.Children.Add(rowBorder);
+            if (isSelected)
+            {
+                selectedElement = rowBorder;
+            }
+        }
+
+        selectedElement?.BringIntoView();
+    }
+
+    private ImageSource? GetCachedOmnisearchIcon(string? iconPath)
+    {
+        if (string.IsNullOrWhiteSpace(iconPath))
+        {
+            return null;
+        }
+
+        if (_omnisearchIconCache.TryGetValue(iconPath, out ImageSource? cached))
+        {
+            return cached;
+        }
+
+        ImageSource? loaded = ShellThumbnailService.LoadThumbnailOrIcon(iconPath);
+        if (_omnisearchIconCache.Count > 120)
+        {
+            _omnisearchIconCache.Clear();
+        }
+
+        _omnisearchIconCache[iconPath] = loaded;
+        return loaded;
+    }
+
+    private void ExecuteOmnisearchResult(OmnisearchResult result)
+    {
+        switch (result.ActionType)
+        {
+            case OmnisearchActionType.FillQueryPrefix:
+                OmnisearchBox.Text = result.Payload;
+                OmnisearchBox.CaretIndex = OmnisearchBox.Text.Length;
+                OmnisearchBox.Focus();
+                return;
+
+            case OmnisearchActionType.LaunchApp:
+                Collapse();
+                WindowsAppIndexerService.Launch(result.Payload, result.IsAppUserModelId);
+                return;
+
+            case OmnisearchActionType.OpenUrl:
+                Collapse();
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = result.Payload,
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Log("Omnisearch.OpenUrl", ex);
+                }
+                return;
+
+            case OmnisearchActionType.CopyText:
+                try
+                {
+                    System.Windows.Clipboard.SetText(result.Payload);
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Log("Omnisearch.CopyText", ex);
+                }
+                Collapse();
+                return;
+
+            case OmnisearchActionType.CopyClipboardEntry:
+                ClipboardEntry? entry = _clipboardEntries.FirstOrDefault(e =>
+                    string.Equals(e.Id, result.Payload, StringComparison.OrdinalIgnoreCase));
+                if (entry is not null)
+                {
+                    _clipboardService?.CopyEntryToClipboard(entry);
+                }
+                Collapse();
+                return;
+
+            case OmnisearchActionType.RunSystemCommand:
+                ExecuteOmnisearchSystemCommand(result.Payload);
+                return;
+        }
+    }
+
+    private void ExecuteOmnisearchSystemCommand(string commandKey)
+    {
+        switch (commandKey)
+        {
+            case "mute":
+                _audioService?.ToggleMute(fromExpandedSlider: false);
+                RefreshAudioUi();
+                Collapse();
+                break;
+
+            case "lock":
+                Collapse();
+                try { NativeMethods.LockWorkStation(); } catch { /* ignore */ }
+                break;
+
+            case "settings":
+                Collapse();
+                OpenSettingsRequested?.Invoke();
+                break;
+
+            case "guide":
+                Collapse();
+                OpenUserGuideRequested?.Invoke();
+                break;
+
+            case "privacy":
+                MutateSettingsRequested?.Invoke(s => s.PrivacyMode = !s.PrivacyMode);
+                Collapse();
+                break;
+
+            case "shelf":
+                ExitOmnisearchToTab(1);
+                break;
+
+            case "clipboard":
+                ExitOmnisearchToTab(2);
+                break;
+
+            case "calendar":
+                ExitOmnisearchToTab(3);
+                break;
+
+            case "media":
+                ExitOmnisearchToTab(0);
+                break;
+
+            case "refresh-apps":
+                OmnisearchBox.Text = string.Empty;
+                _ = EnsureAppsIndexedAndRefreshAsync(forceRefresh: true);
+                break;
+        }
+    }
+
+    private void ExitOmnisearchToTab(int tabIndex)
+    {
+        SetOmnisearchMode(false);
+        SelectTab(tabIndex);
     }
 
     private void SelectTab(int index)

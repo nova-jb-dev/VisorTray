@@ -8,6 +8,7 @@ internal sealed class GlobalHotkeyService : IDisposable
 {
     public const int ToggleVisorHotkeyId = 0x5654; // "VT"
     public const int ClipboardHotkeyId = 0x5643;   // "VC"
+    public const int OmnisearchHotkeyId = 0x564B;  // "VK"
 
     private readonly Dictionary<int, Action> _handlers = new();
     private HwndSource? _hwndSource;

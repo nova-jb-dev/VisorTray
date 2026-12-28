@@ -20,6 +20,7 @@ public partial class TrayFlyoutWindow : Window
     private readonly Action<Action<VisorSettings>> _mutateSettings;
     private readonly Action _onToggleExpand;
     private readonly Action _onOpenClipboard;
+    private readonly Action _onOpenOmnisearch;
     private readonly Action _onToggleVisorVisible;
     private readonly Action _onOpenSettings;
     private readonly Action _onOpenUserGuide;
@@ -39,6 +40,7 @@ public partial class TrayFlyoutWindow : Window
         Action<Action<VisorSettings>> mutateSettings,
         Action onToggleExpand,
         Action onOpenClipboard,
+        Action onOpenOmnisearch,
         Action onToggleVisorVisible,
         Action onOpenSettings,
         Action onOpenUserGuide,
@@ -53,6 +55,7 @@ public partial class TrayFlyoutWindow : Window
         _mutateSettings = mutateSettings;
         _onToggleExpand = onToggleExpand;
         _onOpenClipboard = onOpenClipboard;
+        _onOpenOmnisearch = onOpenOmnisearch;
         _onToggleVisorVisible = onToggleVisorVisible;
         _onOpenSettings = onOpenSettings;
         _onOpenUserGuide = onOpenUserGuide;
@@ -139,6 +142,8 @@ public partial class TrayFlyoutWindow : Window
         StatusLineText.Text = _getLiveStatus();
         ToggleHotkeyHint.Text = s.ToggleHotkey;
         ClipboardHotkeyHint.Text = s.ClipboardHotkey;
+        OmnisearchHotkeyHint.Text = s.OmnisearchHotkey;
+        OpenOmnisearchButton.Visibility = s.EnableOmnisearch ? Visibility.Visible : Visibility.Collapsed;
 
         UpdateAvailability? update = _getAvailableUpdate();
         if (update is not null)
@@ -214,6 +219,12 @@ public partial class TrayFlyoutWindow : Window
     {
         Hide();
         _onOpenClipboard();
+    }
+
+    private void OpenOmnisearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _onOpenOmnisearch();
     }
 
     private void StyleToggleButton_Click(object sender, RoutedEventArgs e)

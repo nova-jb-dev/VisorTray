@@ -230,6 +230,18 @@
                                            Foreground="{StaticResource VisorAccentBrush}" />
                             </Border>
 
+                            <Button x:Name="OmnisearchHeaderButton"
+                                    Style="{StaticResource VisorCloseButtonStyle}"
+                                    Visibility="Collapsed"
+                                    Margin="6,0,0,0"
+                                    ToolTip="Omnisearch (Ctrl+Alt+K)"
+                                    Click="OmnisearchHeaderButton_Click">
+                                <TextBlock Text="🔍"
+                                           FontSize="10.5"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Center" />
+                            </Button>
+
                             <Button x:Name="CollapseButton"
                                     Style="{StaticResource VisorCloseButtonStyle}"
                                     Visibility="Collapsed"
@@ -410,7 +422,8 @@
                         </Grid.RowDefinitions>
 
                         <!-- Module tab bar -->
-                        <Border Grid.Row="0"
+                        <Border x:Name="ModuleTabBarBorder"
+                                Grid.Row="0"
                                 Background="{StaticResource VisorCardBrush}"
                                 BorderBrush="{StaticResource VisorSubtleBorderBrush}"
                                 BorderThickness="1"
@@ -441,7 +454,7 @@
                         </Border>
 
                         <!-- Tab content area -->
-                        <Grid Grid.Row="1" Margin="0,8,0,6">
+                        <Grid x:Name="ModuleTabContentGrid" Grid.Row="1" Margin="0,8,0,6">
                             <!-- TAB 0: NOW PLAYING -->
                             <Border x:Name="NowPlayingCard"
                                     Background="{StaticResource VisorCardBrush}"
@@ -1151,6 +1164,129 @@
                                 </StackPanel>
                             </Border>
                         </Grid>
+
+                        <!-- Stage 8C: Visor Omnisearch & Quick Actions Command Bar -->
+                        <Border x:Name="OmnisearchOverlayPanel"
+                                Grid.Row="0"
+                                Grid.RowSpan="2"
+                                Visibility="Collapsed"
+                                Margin="0,2,0,6"
+                                Background="{StaticResource VisorCardBrush}"
+                                BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10,9">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Command input row -->
+                                <Grid Grid.Row="0" Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0"
+                                            Background="#18FFFFFF"
+                                            BorderBrush="#4438BDF8"
+                                            BorderThickness="1"
+                                            CornerRadius="9"
+                                            Padding="9,5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="🔍"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource VisorAccentBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,7,0" />
+
+                                            <TextBox x:Name="OmnisearchBox"
+                                                     Grid.Column="1"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                     CaretBrush="{StaticResource VisorAccentBrush}"
+                                                     FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                     FontSize="12.5"
+                                                     VerticalAlignment="Center"
+                                                     TextChanged="OmnisearchBox_TextChanged"
+                                                     PreviewKeyDown="OmnisearchBox_PreviewKeyDown" />
+
+                                            <TextBlock x:Name="OmnisearchPlaceholder"
+                                                       Grid.Column="1"
+                                                       Text="Launch app, calc 24*7, clip, or 'search &lt;prompt&gt;'…"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="11.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       IsHitTestVisible="False" />
+
+                                            <Button x:Name="OmnisearchClearButton"
+                                                    Grid.Column="2"
+                                                    Visibility="Collapsed"
+                                                    Style="{StaticResource VisorCloseButtonStyle}"
+                                                    Width="18"
+                                                    Height="18"
+                                                    Click="OmnisearchClearButton_Click">
+                                                <TextBlock Text="✕" FontSize="9" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <Button x:Name="OmnisearchBackToTabsButton"
+                                            Grid.Column="1"
+                                            Content="Tabs"
+                                            ToolTip="Return to Visor tabs"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="9,5"
+                                            Margin="6,0,0,0"
+                                            FontSize="10.5"
+                                            Click="OmnisearchBackToTabsButton_Click" />
+                                </Grid>
+
+                                <!-- Results list -->
+                                <ScrollViewer x:Name="OmnisearchResultsScroller"
+                                              Grid.Row="1"
+                                              VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="OmnisearchResultsPanel" />
+                                </ScrollViewer>
+
+                                <!-- Empty search state -->
+                                <Border x:Name="OmnisearchEmptyState"
+                                        Grid.Row="1"
+                                        Visibility="Collapsed"
+                                        BorderBrush="#1AFFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        Background="#08FFFFFF"
+                                        Padding="10">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock Text="No matching apps or commands"
+                                                   HorizontalAlignment="Center"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                        <TextBlock Text="Try 'search &lt;prompt&gt;', 'calc 24*7', 'clip', or an app name"
+                                                   Margin="0,3,0,0"
+                                                   HorizontalAlignment="Center"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource VisorTextMutedBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
 
                         <!-- Footer status / shortcut hints -->
                         <Grid Grid.Row="2">

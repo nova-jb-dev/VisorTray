@@ -567,7 +567,7 @@
                                 </StackPanel>
                             </Grid>
 
-                            <Grid>
+                            <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -589,6 +589,31 @@
                                             Padding="6,4"
                                             FontSize="10.5"
                                             Click="ResetClipboardHotkey_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Open Omnisearch" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Launch apps, calculator, and quick actions" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="OmnisearchHotkeyButton"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            MinWidth="128"
+                                            Padding="10,6"
+                                            Content="Ctrl+Alt+K"
+                                            Click="OmnisearchHotkeyButton_Click" />
+                                    <Button Content="Reset"
+                                            Style="{StaticResource VisorTabButtonStyle}"
+                                            Margin="6,0,0,0"
+                                            Padding="6,4"
+                                            FontSize="10.5"
+                                            Click="ResetOmnisearchHotkey_Click" />
                                 </StackPanel>
                             </Grid>
 
@@ -754,6 +779,37 @@
                                     <ComboBoxItem Content="24 Hours" Tag="24" />
                                     <ComboBoxItem Content="7 Days" Tag="168" />
                                     <ComboBoxItem Content="30 Days" Tag="720" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Border Height="1" Background="#14FFFFFF" Margin="0,12,0,12" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Omnisearch Command Bar" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Local app launcher, calculator, clipboard jump, and web actions" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="EnableOmnisearchCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Default Web Search Engine" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Used only when executing 'search &lt;prompt&gt;'" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="SearchEngineCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="Google" Tag="Google" />
+                                    <ComboBoxItem Content="DuckDuckGo" Tag="DuckDuckGo" />
+                                    <ComboBoxItem Content="Bing" Tag="Bing" />
+                                    <ComboBoxItem Content="Brave Search" Tag="Brave" />
                                 </ComboBox>
                             </Grid>
                         </StackPanel>

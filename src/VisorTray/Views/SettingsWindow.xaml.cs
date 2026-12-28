@@ -19,12 +19,13 @@ public partial class SettingsWindow : Window
     {
         None,
         ToggleVisor,
-        ClipboardHistory
+        ClipboardHistory,
+        Omnisearch
     }
 
     private readonly Func<VisorSettings> _getSettings;
     private readonly Action<Action<VisorSettings>> _mutateSettings;
-    private readonly Func<string, string, (bool ToggleOk, bool ClipboardOk)> _validateHotkeys;
+    private readonly Func<string, string, string, (bool ToggleOk, bool ClipboardOk, bool OmnisearchOk)> _validateHotkeys;
     private readonly Action<bool> _setHotkeysSuspended;
     private readonly Action _onOpenDataFolder;
     private readonly DispatcherTimer _savedFadeTimer;
@@ -36,7 +37,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow(
         Func<VisorSettings> getSettings,
         Action<Action<VisorSettings>> mutateSettings,
-        Func<string, string, (bool ToggleOk, bool ClipboardOk)> validateHotkeys,
+        Func<string, string, string, (bool ToggleOk, bool ClipboardOk, bool OmnisearchOk)> validateHotkeys,
         Action<bool> setHotkeysSuspended,
         Action onOpenDataFolder,
         bool startInUserGuide = false)
@@ -151,6 +152,7 @@ public partial class SettingsWindow : Window
 
             ToggleHotkeyButton.Content = s.ToggleHotkey;
             ClipboardHotkeyButton.Content = s.ClipboardHotkey;
+            OmnisearchHotkeyButton.Content = s.OmnisearchHotkey;
 
             ExcludeCaptureCheck.IsChecked = s.ExcludeFromScreenCapture;
             PrivacyModeCheck.IsChecked = s.PrivacyMode;
@@ -166,6 +168,9 @@ public partial class SettingsWindow : Window
 
             EnableClipboardCheck.IsChecked = s.EnableClipboardHistory;
             SelectComboByTag(ClipboardRetentionCombo, s.ClipboardRetentionHours.ToString());
+
+            EnableOmnisearchCheck.IsChecked = s.EnableOmnisearch;
+            SelectComboByTag(SearchEngineCombo, s.SearchEngine.ToString());
 
             EnableCalendarCheck.IsChecked = s.EnableCalendar;
             SelectComboByTag(CalendarProviderCombo, s.CalendarProvider.ToString());
@@ -267,6 +272,12 @@ public partial class SettingsWindow : Window
                 s.ClipboardRetentionHours = clipHours;
             }
 
+            s.EnableOmnisearch = EnableOmnisearchCheck.IsChecked == true;
+            if (Enum.TryParse<OmnisearchWebEngine>(GetSelectedTag(SearchEngineCombo), out var searchEngine))
+            {
+                s.SearchEngine = searchEngine;
+            }
+
             s.EnableCalendar = EnableCalendarCheck.IsChecked == true;
             if (Enum.TryParse<CalendarProviderMode>(GetSelectedTag(CalendarProviderCombo), out var calMode))
             {
@@ -312,6 +323,17 @@ public partial class SettingsWindow : Window
         BeginCapture(CaptureTarget.ClipboardHistory);
     }
 
+    private void OmnisearchHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_captureTarget == CaptureTarget.Omnisearch)
+        {
+            CancelCapture();
+            return;
+        }
+
+        BeginCapture(CaptureTarget.Omnisearch);
+    }
+
     private void ResetToggleHotkey_Click(object sender, RoutedEventArgs e)
     {
         ApplyCapturedShortcut(CaptureTarget.ToggleVisor, "Ctrl+Alt+Space");
@@ -322,6 +344,11 @@ public partial class SettingsWindow : Window
         ApplyCapturedShortcut(CaptureTarget.ClipboardHistory, "Ctrl+Alt+V");
     }
 
+    private void ResetOmnisearchHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyCapturedShortcut(CaptureTarget.Omnisearch, "Ctrl+Alt+K");
+    }
+
     private void BeginCapture(CaptureTarget target)
     {
         _captureTarget = target;
@@ -329,6 +356,7 @@ public partial class SettingsWindow : Window
         var s = _getSettings();
         ToggleHotkeyButton.Content = target == CaptureTarget.ToggleVisor ? "Press shortcut… (Esc)" : s.ToggleHotkey;
         ClipboardHotkeyButton.Content = target == CaptureTarget.ClipboardHistory ? "Press shortcut… (Esc)" : s.ClipboardHotkey;
+        OmnisearchHotkeyButton.Content = target == CaptureTarget.Omnisearch ? "Press shortcut… (Esc)" : s.OmnisearchHotkey;
         ShowHotkeyStatus("Press a modifier (Ctrl / Alt / Shift / Win) + key, or Esc to cancel.");
     }
 
@@ -419,23 +447,35 @@ public partial class SettingsWindow : Window
 
         string nextToggle = target == CaptureTarget.ToggleVisor ? canonicalShortcut : current.ToggleHotkey;
         string nextClipboard = target == CaptureTarget.ClipboardHistory ? canonicalShortcut : current.ClipboardHotkey;
+        string nextOmnisearch = target == CaptureTarget.Omnisearch ? canonicalShortcut : current.OmnisearchHotkey;
 
-        if (string.Equals(nextToggle, nextClipboard, StringComparison.OrdinalIgnoreCase))
+        bool hasInternalConflict =
+            string.Equals(nextToggle, nextClipboard, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(nextToggle, nextOmnisearch, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(nextClipboard, nextOmnisearch, StringComparison.OrdinalIgnoreCase);
+
+        if (hasInternalConflict)
         {
             ResumeHotkeysAfterCapture();
             LoadFromSettings();
-            ShowHotkeyStatus($"Conflict: '{canonicalShortcut}' is already assigned to the other VisorTray shortcut.");
+            ShowHotkeyStatus($"Conflict: '{canonicalShortcut}' is already assigned to another VisorTray shortcut.");
             return;
         }
 
         _hotkeysSuspended = false;
-        var (toggleOk, clipboardOk) = _validateHotkeys(nextToggle, nextClipboard);
-        bool targetOk = target == CaptureTarget.ToggleVisor ? toggleOk : clipboardOk;
+        var (toggleOk, clipboardOk, omnisearchOk) = _validateHotkeys(nextToggle, nextClipboard, nextOmnisearch);
+        bool targetOk = target switch
+        {
+            CaptureTarget.ToggleVisor => toggleOk,
+            CaptureTarget.ClipboardHistory => clipboardOk,
+            CaptureTarget.Omnisearch => omnisearchOk,
+            _ => false
+        };
 
         if (!targetOk)
         {
             // Restore previous bindings
-            _validateHotkeys(current.ToggleHotkey, current.ClipboardHotkey);
+            _validateHotkeys(current.ToggleHotkey, current.ClipboardHotkey, current.OmnisearchHotkey);
             LoadFromSettings();
             ShowHotkeyStatus($"Conflict: '{canonicalShortcut}' is already in use by Windows or another app.");
             return;
@@ -445,6 +485,7 @@ public partial class SettingsWindow : Window
         {
             s.ToggleHotkey = nextToggle;
             s.ClipboardHotkey = nextClipboard;
+            s.OmnisearchHotkey = nextOmnisearch;
         });
 
         LoadFromSettings();

@@ -52,7 +52,12 @@ public partial class App : Application
             _settingsStore.Save(_settings);
         }
 
-        _visorWindow = new VisorWindow(_settings);
+        _visorWindow = new VisorWindow(_settings)
+        {
+            OpenSettingsRequested = () => OpenSettingsWindow(openUserGuide: false),
+            OpenUserGuideRequested = () => OpenSettingsWindow(openUserGuide: true),
+            MutateSettingsRequested = UpdateSettings
+        };
 
         _updateService = new UpdateCheckService();
         _updateService.UpdateStatusChanged += (_, update) => Dispatcher.BeginInvoke(() => UpdateTrayTooltip(update));
@@ -107,6 +112,7 @@ public partial class App : Application
             mutateSettings: UpdateSettings,
             onToggleExpand: () => _visorWindow?.TogglePinnedExpanded(),
             onOpenClipboard: () => _visorWindow?.OpenClipboardTab(),
+            onOpenOmnisearch: () => _visorWindow?.OpenOmnisearch(),
             onToggleVisorVisible: () => _visorWindow?.ToggleManualVisibility(),
             onOpenSettings: () => OpenSettingsWindow(openUserGuide: false),
             onOpenUserGuide: () => OpenSettingsWindow(openUserGuide: true),
@@ -169,7 +175,7 @@ public partial class App : Application
         _settingsWindow = new SettingsWindow(
             getSettings: () => _settings,
             mutateSettings: UpdateSettings,
-            validateHotkeys: (toggle, clip) => _visorWindow?.TryApplyHotkeys(toggle, clip) ?? (true, true),
+            validateHotkeys: (toggle, clip, omni) => _visorWindow?.TryApplyHotkeys(toggle, clip, omni) ?? (true, true, true),
             setHotkeysSuspended: suspended =>
             {
                 if (suspended)

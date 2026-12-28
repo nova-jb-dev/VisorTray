@@ -220,6 +220,20 @@ internal static class NativeMethods
         SetCaptureExclusion(hwnd, excludeFromCapture);
     }
 
+    public static void SetVisorNoActivate(nint hwnd, bool noActivate)
+    {
+        if (hwnd == 0)
+        {
+            return;
+        }
+
+        nint exStyle = GetWindowLongPtr(hwnd, GwlExStyle);
+        exStyle = noActivate
+            ? (exStyle | WsExNoActivate)
+            : (exStyle & ~WsExNoActivate);
+        SetWindowLongPtr(hwnd, GwlExStyle, exStyle);
+    }
+
     public static void SetCaptureExclusion(nint hwnd, bool excludeFromCapture)
     {
         if (hwnd == 0)
@@ -404,6 +418,10 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(nint hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool LockWorkStation();
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

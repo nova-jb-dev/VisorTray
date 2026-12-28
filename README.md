@@ -33,7 +33,9 @@ A lightweight, native Windows dynamic visor / top-edge HUD for **Now Playing** m
 
 VisorTray is designed to be **100% local-first** with zero telemetry, zero analytics, zero cloud sync, and zero background network calls:
 
-- **Zero background network traffic:** Settings, staged shelf files, SQLite clipboard history, media controls, volume HUD, and Classic Outlook calendar access all operate strictly locally on your PC.
+- **Local-first with minimal optional network checks:** Settings, staged shelf files, SQLite clipboard history, media controls, volume HUD, and Classic Outlook calendar access all operate strictly locally on your PC. The only optional outbound requests are:
+  1. **GitHub Release update check** (toggleable in Settings): a lightweight check against `https://api.github.com/repos/nova-jb-dev/VisorTray/releases/latest` so the system tray popout can notify you when a newer `VisorTray-Setup.exe` is published (zero personal data sent).
+  2. **Optional remote `.ics` URL:** only if you explicitly enter an `https://` calendar feed URL in Settings.
 - **Classic Outlook Calendar:** Uses local late-bound COM/MAPI against an already-running Classic Outlook desktop instance — zero Microsoft Graph OAuth, zero tokens, zero internet access. (The only optional outbound HTTP request in the entire app occurs if *you explicitly configure* a remote `https://` `.ics` calendar URL in Settings.)
 - **Password Manager Clipboard Exclusion:** Honors native Windows clipboard privacy formats (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, `Clipboard Viewer Ignore`, `ConcealedType`) so desktop password managers are never recorded.
 - **Screen Capture Exclusion & Privacy Mode:** Uses `WDA_EXCLUDEFROMCAPTURE` by default so the visor stays invisible during screenshots, Teams/Zoom screen shares, and recordings, plus an instant **Privacy Mode** toggle to mask Clipboard History previews.

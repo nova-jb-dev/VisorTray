@@ -3,6 +3,7 @@ using System.Drawing;
 using System.IO;
 using System.Windows;
 using VisorTray.Core.Settings;
+using VisorTray.Core.Updates;
 using VisorTray.Services;
 using VisorTray.Views;
 using Application = System.Windows.Application;
@@ -17,6 +18,7 @@ public partial class App : Application
     private TrayFlyoutWindow? _trayFlyout;
     private SettingsWindow? _settingsWindow;
     private SettingsStore? _settingsStore;
+    private UpdateCheckService? _updateService;
     private VisorSettings _settings = new();
     private bool _isShuttingDown;
 
@@ -48,6 +50,10 @@ public partial class App : Application
         }
 
         _visorWindow = new VisorWindow(_settings);
+
+        _updateService = new UpdateCheckService();
+        _updateService.UpdateStatusChanged += (_, update) => Dispatcher.BeginInvoke(() => UpdateTrayTooltip(update));
+        _updateService.Configure(_settings.CheckForUpdates);
 
         SetupTrayIcon();
         _visorWindow.Show();
@@ -87,12 +93,14 @@ public partial class App : Application
             getSettings: () => _settings,
             isVisorHidden: () => _visorWindow?.IsManuallyHidden ?? false,
             getLiveStatus: () => _visorWindow?.GetLiveStatusSummary() ?? "v0.1.0-beta · Ready",
+            getAvailableUpdate: () => _updateService?.AvailableUpdate,
             mutateSettings: UpdateSettings,
             onToggleExpand: () => _visorWindow?.TogglePinnedExpanded(),
             onOpenClipboard: () => _visorWindow?.OpenClipboardTab(),
             onToggleVisorVisible: () => _visorWindow?.ToggleManualVisibility(),
             onOpenSettings: OpenSettingsWindow,
             onOpenDataFolder: OpenSettingsFolder,
+            onDownloadUpdate: OpenUpdateDownload,
             onExit: ShutdownApp);
 
         _trayIcon = new System.Windows.Forms.NotifyIcon
@@ -162,6 +170,36 @@ public partial class App : Application
         mutate(_settings);
         _settingsStore?.Save(_settings);
         _visorWindow?.ApplySettings(_settings);
+        _updateService?.Configure(_settings.CheckForUpdates);
+    }
+
+    private void UpdateTrayTooltip(UpdateAvailability? update)
+    {
+        if (_trayIcon is null)
+        {
+            return;
+        }
+
+        string text = update is not null
+            ? $"VisorTray · Update {update.LatestTag} available"
+            : "VisorTray v0.1.0-beta";
+        _trayIcon.Text = text.Length <= 63 ? text : text[..63];
+    }
+
+    private static void OpenUpdateDownload(UpdateAvailability update)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = update.SetupDownloadUrl.AbsoluteUri,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Updates.OpenDownload", ex);
+        }
     }
 
     private void OpenSettingsFolder()
@@ -228,6 +266,9 @@ public partial class App : Application
 
         _visorWindow?.Close();
         _visorWindow = null;
+
+        _updateService?.Dispose();
+        _updateService = null;
 
         _singleInstance?.Dispose();
         _singleInstance = null;

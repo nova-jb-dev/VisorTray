@@ -73,6 +73,40 @@
 
             <Border Height="1" Background="#16FFFFFF" Margin="0,0,0,10" />
 
+            <!-- New Release Available Banner (shown only when GitHub latest > installed version) -->
+            <Button x:Name="UpdateBannerButton"
+                    Visibility="Collapsed"
+                    Style="{StaticResource VisorTabButtonStyle}"
+                    HorizontalContentAlignment="Stretch"
+                    Padding="10,8"
+                    Margin="0,0,0,10"
+                    Background="#2222C55E"
+                    Foreground="#FF4ADE80"
+                    Click="UpdateBannerButton_Click">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                        <TextBlock x:Name="UpdateBannerTitle"
+                                   Text="New release available"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF4ADE80" />
+                        <TextBlock Text="Download latest VisorTray-Setup.exe"
+                                   FontSize="10"
+                                   Foreground="#FFCBD5E1" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1"
+                               Text="⬇"
+                               FontSize="13"
+                               FontWeight="Bold"
+                               Foreground="#FF4ADE80"
+                               VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
             <!-- Quick Actions -->
             <StackPanel Margin="0,0,0,10">
                 <Button x:Name="ExpandToggleButton"

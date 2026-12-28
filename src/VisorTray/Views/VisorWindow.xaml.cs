@@ -782,6 +782,7 @@ public partial class VisorWindow : Window
                     StatusBadgeText.Foreground = meetingOngoing
                         ? ParseBrush("#22C55E", "#22C55E")
                         : (Brush)FindResource("VisorAccentBrush");
+                    StatusBadge.Visibility = Visibility.Visible;
                 }
                 else
                 {
@@ -792,14 +793,15 @@ public partial class VisorWindow : Window
                     if (_settings.EnableFileShelf && _shelfItems.Count > 0)
                     {
                         StatusBadgeText.Text = $"📎 {_shelfItems.Count}";
+                        StatusBadge.Visibility = Visibility.Visible;
                     }
                     else
                     {
-                        StatusBadgeText.Text = "v0.1";
+                        // Minimalist idle pill: omit version badge from the floating pill
+                        StatusBadge.Visibility = Visibility.Collapsed;
                     }
                 }
 
-                StatusBadge.Visibility = Visibility.Visible;
                 CollapseButton.Visibility = Visibility.Collapsed;
             }
         }

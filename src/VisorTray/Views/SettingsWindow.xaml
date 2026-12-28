@@ -464,7 +464,7 @@
                                 <CheckBox x:Name="HideFullscreenCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>
 
-                            <Grid>
+                            <Grid Margin="0,0,0,12">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -474,6 +474,18 @@
                                     <TextBlock Text="Launch quietly in your system tray" Style="{StaticResource SettingSubLabelStyle}" />
                                 </StackPanel>
                                 <CheckBox x:Name="StartWithWindowsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="StartWithWindowsCheck_Click" />
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Check for Updates" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Notify in tray popout when a new GitHub release drops" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="CheckUpdatesCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>
                         </StackPanel>
                     </Border>

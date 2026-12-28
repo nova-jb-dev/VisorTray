@@ -3,6 +3,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using VisorTray.Core.Settings;
+using VisorTray.Core.Updates;
 using VisorTray.Native;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
@@ -15,12 +16,14 @@ public partial class TrayFlyoutWindow : Window
     private readonly Func<VisorSettings> _getSettings;
     private readonly Func<bool> _isVisorHidden;
     private readonly Func<string> _getLiveStatus;
+    private readonly Func<UpdateAvailability?> _getAvailableUpdate;
     private readonly Action<Action<VisorSettings>> _mutateSettings;
     private readonly Action _onToggleExpand;
     private readonly Action _onOpenClipboard;
     private readonly Action _onToggleVisorVisible;
     private readonly Action _onOpenSettings;
     private readonly Action _onOpenDataFolder;
+    private readonly Action<UpdateAvailability> _onDownloadUpdate;
     private readonly Action _onExit;
 
     private DateTimeOffset _lastDeactivatedUtc = DateTimeOffset.MinValue;
@@ -31,23 +34,27 @@ public partial class TrayFlyoutWindow : Window
         Func<VisorSettings> getSettings,
         Func<bool> isVisorHidden,
         Func<string> getLiveStatus,
+        Func<UpdateAvailability?> getAvailableUpdate,
         Action<Action<VisorSettings>> mutateSettings,
         Action onToggleExpand,
         Action onOpenClipboard,
         Action onToggleVisorVisible,
         Action onOpenSettings,
         Action onOpenDataFolder,
+        Action<UpdateAvailability> onDownloadUpdate,
         Action onExit)
     {
         _getSettings = getSettings;
         _isVisorHidden = isVisorHidden;
         _getLiveStatus = getLiveStatus;
+        _getAvailableUpdate = getAvailableUpdate;
         _mutateSettings = mutateSettings;
         _onToggleExpand = onToggleExpand;
         _onOpenClipboard = onOpenClipboard;
         _onToggleVisorVisible = onToggleVisorVisible;
         _onOpenSettings = onOpenSettings;
         _onOpenDataFolder = onOpenDataFolder;
+        _onDownloadUpdate = onDownloadUpdate;
         _onExit = onExit;
 
         InitializeComponent();
@@ -129,6 +136,17 @@ public partial class TrayFlyoutWindow : Window
         StatusLineText.Text = _getLiveStatus();
         ToggleHotkeyHint.Text = s.ToggleHotkey;
         ClipboardHotkeyHint.Text = s.ClipboardHotkey;
+
+        UpdateAvailability? update = _getAvailableUpdate();
+        if (update is not null)
+        {
+            UpdateBannerTitle.Text = $"New release available ({update.LatestTag})";
+            UpdateBannerButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            UpdateBannerButton.Visibility = Visibility.Collapsed;
+        }
 
         StyleToggleText.Text = s.Style == VisorStyle.FlushTopEdge ? "Style: Flush" : "Style: Capsule";
         IdleToggleText.Text = s.IdleMode == VisorIdleMode.CompactPill ? "Idle: Pill" : "Idle: Auto-Hide";
@@ -221,6 +239,16 @@ public partial class TrayFlyoutWindow : Window
     {
         Hide();
         _onOpenDataFolder();
+    }
+
+    private void UpdateBannerButton_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateAvailability? update = _getAvailableUpdate();
+        Hide();
+        if (update is not null)
+        {
+            _onDownloadUpdate(update);
+        }
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)

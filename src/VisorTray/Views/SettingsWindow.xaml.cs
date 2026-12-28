@@ -67,6 +67,7 @@ public partial class SettingsWindow : Window
             StartWithWindowsCheck.IsChecked = StartupRegistrationService.IsPackagedExe()
                 ? StartupRegistrationService.IsEnabledInWindowsStartup() || s.StartWithWindows
                 : s.StartWithWindows;
+            CheckUpdatesCheck.IsChecked = s.CheckForUpdates;
 
             ToggleHotkeyButton.Content = s.ToggleHotkey;
             ClipboardHotkeyButton.Content = s.ClipboardHotkey;
@@ -160,6 +161,7 @@ public partial class SettingsWindow : Window
             s.ReduceMotion = ReduceMotionCheck.IsChecked == true;
             s.HideInFullscreen = HideFullscreenCheck.IsChecked == true;
             s.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
+            s.CheckForUpdates = CheckUpdatesCheck.IsChecked == true;
 
             s.ExcludeFromScreenCapture = ExcludeCaptureCheck.IsChecked == true;
             s.PrivacyMode = PrivacyModeCheck.IsChecked == true;

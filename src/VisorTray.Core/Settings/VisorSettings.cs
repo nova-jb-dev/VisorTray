@@ -31,6 +31,7 @@ public sealed class VisorSettings
     public bool PrivacyMode { get; set; }
     public bool HideInFullscreen { get; set; } = true;
     public bool StartWithWindows { get; set; }
+    public bool CheckForUpdates { get; set; } = true;
 
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+Space";
     public string ClipboardHotkey { get; set; } = "Ctrl+Alt+V";

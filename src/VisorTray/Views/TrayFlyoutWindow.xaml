@@ -78,39 +78,65 @@
                 <Button x:Name="ExpandToggleButton"
                         Style="{StaticResource VisorTabButtonStyle}"
                         HorizontalContentAlignment="Stretch"
-                        Padding="10,7"
-                        Margin="0,0,0,4"
+                        Padding="11,8"
+                        Margin="0,0,0,5"
                         Background="#12FFFFFF"
                         Foreground="{StaticResource VisorTextPrimaryBrush}"
                         Click="ExpandToggleButton_Click">
                     <Grid>
-                        <TextBlock Text="Expand / Collapse Visor" FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ToggleHotkeyHint"
-                                   Text="Ctrl+Alt+Space"
-                                   HorizontalAlignment="Right"
-                                   FontFamily="Consolas, Segoe UI"
-                                   FontSize="10"
-                                   Foreground="{StaticResource VisorTextMutedBrush}"
-                                   VerticalAlignment="Center" />
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Expand / Collapse Visor"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0" />
+                        <Border Grid.Column="1"
+                                Background="#18FFFFFF"
+                                CornerRadius="5"
+                                Padding="6,2"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="ToggleHotkeyHint"
+                                       Text="Ctrl+Alt+Space"
+                                       FontFamily="Consolas, Segoe UI"
+                                       FontSize="10"
+                                       Foreground="{StaticResource VisorTextSecondaryBrush}" />
+                        </Border>
                     </Grid>
                 </Button>
 
                 <Button x:Name="OpenClipboardButton"
                         Style="{StaticResource VisorTabButtonStyle}"
                         HorizontalContentAlignment="Stretch"
-                        Padding="10,7"
+                        Padding="11,8"
                         Background="#12FFFFFF"
                         Foreground="{StaticResource VisorTextPrimaryBrush}"
                         Click="OpenClipboardButton_Click">
                     <Grid>
-                        <TextBlock Text="Open Clipboard History" FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock x:Name="ClipboardHotkeyHint"
-                                   Text="Ctrl+Alt+V"
-                                   HorizontalAlignment="Right"
-                                   FontFamily="Consolas, Segoe UI"
-                                   FontSize="10"
-                                   Foreground="{StaticResource VisorTextMutedBrush}"
-                                   VerticalAlignment="Center" />
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Open Clipboard History"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,10,0" />
+                        <Border Grid.Column="1"
+                                Background="#18FFFFFF"
+                                CornerRadius="5"
+                                Padding="6,2"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="ClipboardHotkeyHint"
+                                       Text="Ctrl+Alt+V"
+                                       FontFamily="Consolas, Segoe UI"
+                                       FontSize="10"
+                                       Foreground="{StaticResource VisorTextSecondaryBrush}" />
+                        </Border>
                     </Grid>
                 </Button>
             </StackPanel>

@@ -47,7 +47,7 @@ public partial class SettingsWindow : Window
         _savedFadeTimer.Tick += (_, _) =>
         {
             _savedFadeTimer.Stop();
-            SavedStatusText.Opacity = 0;
+            SavedBadge.Opacity = 0;
         };
 
         LoadFromSettings();
@@ -400,10 +400,20 @@ public partial class SettingsWindow : Window
 
     private void FlashSaved()
     {
-        SavedStatusText.Opacity = 1;
+        SavedBadge.Opacity = 1;
         _savedFadeTimer.Stop();
         _savedFadeTimer.Start();
     }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton == MouseButton.Left)
+        {
+            DragMove();
+        }
+    }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
 
     private void OpenDataFolderButton_Click(object sender, RoutedEventArgs e) => _onOpenDataFolder();
 

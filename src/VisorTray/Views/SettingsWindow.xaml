@@ -2,12 +2,14 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="VisorTray Settings"
-        Width="560"
-        Height="640"
-        MinWidth="520"
+        Width="580"
+        Height="660"
+        MinWidth="540"
         MinHeight="520"
         WindowStartupLocation="CenterScreen"
-        Background="#FF0B0F19"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
         Foreground="#FFF8FAFC"
         Icon="pack://application:,,,/Assets/VisorTray.ico"
         UseLayoutRounding="True"
@@ -16,18 +18,18 @@
     <Window.Resources>
         <Style x:Key="SectionHeaderStyle" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="10.5" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="#FF38BDF8" />
-            <Setter Property="Margin" Value="2,14,0,6" />
+            <Setter Property="Margin" Value="2,16,0,6" />
         </Style>
 
         <Style x:Key="CardBorderStyle" TargetType="Border">
             <Setter Property="Background" Value="#FF121826" />
-            <Setter Property="BorderBrush" Value="#22FFFFFF" />
+            <Setter Property="BorderBrush" Value="#20FFFFFF" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="Padding" Value="14,12" />
         </Style>
 
         <Style x:Key="SettingLabelStyle" TargetType="TextBlock">
@@ -43,6 +45,49 @@
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="#FF94A3B8" />
             <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,1,0,0" />
+        </Style>
+
+        <Style x:Key="TitleBarButtonStyle" TargetType="Button">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#FF94A3B8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#1EFFFFFF" />
+                                <Setter Property="Foreground" Value="#FFF8FAFC" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TitleBarCloseButtonStyle" TargetType="Button" BasedOn="{StaticResource TitleBarButtonStyle}">
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg" Background="{TemplateBinding Background}" CornerRadius="7">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#FFE11D48" />
+                                <Setter Property="Foreground" Value="#FFFFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="DarkCheckBoxStyle" TargetType="CheckBox">
@@ -52,15 +97,15 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="CheckBox">
                         <Border x:Name="Track"
-                                Width="38"
-                                Height="21"
-                                CornerRadius="10.5"
-                                Background="#30FFFFFF"
-                                BorderBrush="#22FFFFFF"
+                                Width="40"
+                                Height="22"
+                                CornerRadius="11"
+                                Background="#28FFFFFF"
+                                BorderBrush="#24FFFFFF"
                                 BorderThickness="1">
                             <Ellipse x:Name="Knob"
-                                     Width="15"
-                                     Height="15"
+                                     Width="16"
+                                     Height="16"
                                      Fill="#FFF8FAFC"
                                      HorizontalAlignment="Left"
                                      VerticalAlignment="Center"
@@ -82,373 +127,640 @@
             </Setter>
         </Style>
 
-        <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#FF0F172A" />
-            <Setter Property="Background" Value="#FFE2E8F0" />
-            <Setter Property="BorderBrush" Value="#33FFFFFF" />
+        <!-- Custom dark ComboBoxItem -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#FFE2E8F0" />
+            <Setter Property="Background" Value="Transparent" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12" />
-            <Setter Property="Padding" Value="8,4" />
-            <Setter Property="MinWidth" Value="168" />
-            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="ItemBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="6"
+                                Margin="3,1"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#2638BDF8" />
+                                <Setter Property="Foreground" Value="#FFF8FAFC" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="ItemBorder" Property="Background" Value="#3338BDF8" />
+                                <Setter Property="Foreground" Value="#FF38BDF8" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
-        <Style x:Key="DarkTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="#FF0B0F19" />
-            <Setter Property="Foreground" Value="#FFF8FAFC" />
-            <Setter Property="CaretBrush" Value="#FF38BDF8" />
-            <Setter Property="BorderBrush" Value="#33FFFFFF" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="8,5" />
+        <!-- 100% Custom Dark ComboBox -->
+        <Style x:Key="DarkComboBoxStyle" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#FFF1F5F9" />
+            <Setter Property="Background" Value="#FF1A2234" />
+            <Setter Property="BorderBrush" Value="#2EFFFFFF" />
             <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="Width" Value="176" />
+            <Setter Property="Height" Value="31" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                                          Focusable="False"
+                                          ClickMode="Press">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="BoxBorder"
+                                                Background="#FF1A2234"
+                                                BorderBrush="#2EFFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="10,0,8,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="1"
+                                                           Text="▾"
+                                                           FontSize="11"
+                                                           Foreground="#FF94A3B8"
+                                                           VerticalAlignment="Center"
+                                                           Margin="8,0,0,0" />
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="BoxBorder" Property="Background" Value="#FF212B42" />
+                                                <Setter TargetName="BoxBorder" Property="BorderBrush" Value="#5538BDF8" />
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="BoxBorder" Property="BorderBrush" Value="#FF38BDF8" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+
+                            <ContentPresenter x:Name="ContentSite"
+                                              IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              Margin="11,0,26,0"
+                                              VerticalAlignment="Center"
+                                              HorizontalAlignment="Left" />
+
+                            <Popup x:Name="Popup"
+                                   Placement="Bottom"
+                                   VerticalOffset="4"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True"
+                                   Focusable="False"
+                                   PopupAnimation="Fade">
+                                <Border MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="220"
+                                        Background="#FF111827"
+                                        BorderBrush="#36FFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        Padding="2,4">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="#000000" BlurRadius="14" ShadowDepth="4" Opacity="0.55" />
+                                    </Border.Effect>
+                                    <ScrollViewer SnapsToDevicePixels="True">
+                                        <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Custom Dark TextBox -->
+        <Style x:Key="DarkTextBoxStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="#FF0D1320" />
+            <Setter Property="Foreground" Value="#FFF8FAFC" />
+            <Setter Property="CaretBrush" Value="#FF38BDF8" />
+            <Setter Property="BorderBrush" Value="#2EFFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="TxtBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8">
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="2" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="TxtBorder" Property="BorderBrush" Value="#FF38BDF8" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Slim Dark Custom ScrollBar -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="8" />
+            <Setter Property="MinWidth" Value="8" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="0,4">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbRect"
+                                                        Width="6"
+                                                        CornerRadius="3"
+                                                        Background="#30FFFFFF"
+                                                        HorizontalAlignment="Center" />
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbRect" Property="Background" Value="#6038BDF8" />
+                                                    </Trigger>
+                                                    <Trigger Property="IsDragging" Value="True">
+                                                        <Setter TargetName="ThumbRect" Property="Background" Value="#FF38BDF8" />
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+    <!-- Outer rounded dark window frame -->
+    <Border Margin="10"
+            Background="#FF0B0F19"
+            BorderBrush="#30FFFFFF"
+            BorderThickness="1"
+            CornerRadius="14"
+            ClipToBounds="True">
+        <Border.Effect>
+            <DropShadowEffect Color="#000000" BlurRadius="22" ShadowDepth="6" Opacity="0.6" />
+        </Border.Effect>
 
-        <!-- Header -->
-        <Border Grid.Row="0"
-                Background="#FF0E1422"
-                BorderBrush="#1EFFFFFF"
-                BorderThickness="0,0,0,1"
-                Padding="20,14">
-            <Grid>
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
 
-                <Image Grid.Column="0"
-                       Source="pack://application:,,,/Assets/VisorTray.png"
-                       Width="28"
-                       Height="28"
-                       Margin="0,0,12,0"
-                       VerticalAlignment="Center"
-                       RenderOptions.BitmapScalingMode="HighQuality" />
+            <!-- Custom Draggable Dark Title Bar -->
+            <Border Grid.Row="0"
+                    Background="#FF0E1422"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="0,0,0,1"
+                    Padding="18,12,12,12"
+                    MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                    <TextBlock Text="VisorTray Settings"
-                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontSize="16"
-                               FontWeight="SemiBold"
-                               Foreground="#FFF8FAFC" />
-                    <TextBlock Text="Changes save automatically · 100% local settings"
-                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                               FontSize="11"
-                               Foreground="#FF94A3B8" />
-                </StackPanel>
+                    <Image Grid.Column="0"
+                           Source="pack://application:,,,/Assets/VisorTray.png"
+                           Width="24"
+                           Height="24"
+                           Margin="0,0,11,0"
+                           VerticalAlignment="Center"
+                           RenderOptions.BitmapScalingMode="HighQuality" />
 
-                <TextBlock x:Name="SavedStatusText"
-                           Grid.Column="2"
-                           Text="Saved ✓"
-                           Opacity="0"
-                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                           FontSize="11.5"
-                           FontWeight="SemiBold"
-                           Foreground="#FF34D399"
-                           VerticalAlignment="Center" />
-            </Grid>
-        </Border>
-
-        <!-- Scrollable Settings Body -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,4,20,18">
-            <StackPanel>
-                <!-- APPEARANCE & BEHAVIOR -->
-                <TextBlock Text="APPEARANCE &amp; BEHAVIOR" Style="{StaticResource SectionHeaderStyle}" Margin="2,10,0,6" />
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Visor Style" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Flush notch attached to the top edge or floating capsule" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <ComboBox x:Name="StyleCombo"
-                                      HorizontalAlignment="Right"
-                                      Style="{StaticResource DarkComboBoxStyle}"
-                                      SelectionChanged="SettingControl_Changed">
-                                <ComboBoxItem Content="Flush Top-Edge" Tag="FlushTopEdge" />
-                                <ComboBoxItem Content="Floating Capsule" Tag="FloatingCapsule" />
-                            </ComboBox>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Idle Mode" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Always show compact pill or collapse to a minimal top-center wake strip" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <ComboBox x:Name="IdleModeCombo"
-                                      HorizontalAlignment="Right"
-                                      Style="{StaticResource DarkComboBoxStyle}"
-                                      SelectionChanged="SettingControl_Changed">
-                                <ComboBoxItem Content="Compact Pill" Tag="CompactPill" />
-                                <ComboBoxItem Content="Auto-Hide Edge Strip" Tag="AutoHideEdgeStrip" />
-                            </ComboBox>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Reduce Motion" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Snap state transitions cleanly without spring physics or animated bars" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <CheckBox x:Name="ReduceMotionCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Auto-Hide in Fullscreen &amp; Games" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Automatically hide the visor during fullscreen videos, games, and presentations" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <CheckBox x:Name="HideFullscreenCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Start with Windows" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Launch VisorTray quietly in the system tray when you sign in (primary monitor only)" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <CheckBox x:Name="StartWithWindowsCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="StartWithWindowsCheck_Click" />
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- GLOBAL SHORTCUTS -->
-                <TextBlock Text="GLOBAL SHORTCUTS" Style="{StaticResource SectionHeaderStyle}" />
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Toggle Visor" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Expand or collapse the visor from any application" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="ToggleHotkeyButton"
-                                        Style="{StaticResource VisorPillChipButtonStyle}"
-                                        MinWidth="126"
-                                        Padding="10,5"
-                                        Content="Ctrl+Alt+Space"
-                                        Click="ToggleHotkeyButton_Click" />
-                                <Button Content="Reset"
-                                        Style="{StaticResource VisorTabButtonStyle}"
-                                        Margin="6,0,0,0"
-                                        Padding="6,4"
-                                        FontSize="10.5"
-                                        Click="ResetToggleHotkey_Click" />
-                            </StackPanel>
-                        </Grid>
-
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Open Clipboard History" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Jump straight to the Clipboard History tab" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Button x:Name="ClipboardHotkeyButton"
-                                        Style="{StaticResource VisorPillChipButtonStyle}"
-                                        MinWidth="126"
-                                        Padding="10,5"
-                                        Content="Ctrl+Alt+V"
-                                        Click="ClipboardHotkeyButton_Click" />
-                                <Button Content="Reset"
-                                        Style="{StaticResource VisorTabButtonStyle}"
-                                        Margin="6,0,0,0"
-                                        Padding="6,4"
-                                        FontSize="10.5"
-                                        Click="ResetClipboardHotkey_Click" />
-                            </StackPanel>
-                        </Grid>
-
-                        <TextBlock x:Name="HotkeyStatusText"
-                                   Visibility="Collapsed"
-                                   Margin="0,8,0,0"
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <TextBlock Text="VisorTray Settings"
                                    FontFamily="Segoe UI Variable Text, Segoe UI"
-                                   FontSize="11"
-                                   Foreground="#FFFBBF24"
-                                   TextWrapping="Wrap" />
+                                   FontSize="14.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FFF8FAFC" />
+                        <TextBlock Text="Instant-save · Local configuration"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="10.5"
+                                   Foreground="#FF64748B" />
                     </StackPanel>
-                </Border>
 
-                <!-- PRIVACY -->
-                <TextBlock Text="PRIVACY" Style="{StaticResource SectionHeaderStyle}" />
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Exclude Visor from Screen Capture" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Uses WDA_EXCLUDEFROMCAPTURE so screenshots, screen shares, and recordings never show the visor" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <CheckBox x:Name="ExcludeCaptureCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
+                    <Border x:Name="SavedBadge"
+                            Grid.Column="2"
+                            Opacity="0"
+                            Background="#2234D399"
+                            CornerRadius="7"
+                            Padding="8,3"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="Saved ✓"
+                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF34D399" />
+                    </Border>
 
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Privacy Mode (Mask Clipboard)" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Masks text previews and hides image thumbnails in Clipboard History during screen shares" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <CheckBox x:Name="PrivacyModeCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Style="{StaticResource TitleBarButtonStyle}"
+                                ToolTip="Minimize"
+                                Margin="0,0,4,0"
+                                Click="MinimizeButton_Click">
+                            <TextBlock Text="—" FontSize="11" />
+                        </Button>
+                        <Button Style="{StaticResource TitleBarCloseButtonStyle}"
+                                ToolTip="Close (Esc)"
+                                Click="CloseButton_Click">
+                            <TextBlock Text="✕" FontSize="11" />
+                        </Button>
                     </StackPanel>
-                </Border>
+                </Grid>
+            </Border>
 
-                <!-- MODULES & RETENTION -->
-                <TextBlock Text="MODULES &amp; RETENTION" Style="{StaticResource SectionHeaderStyle}" />
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="Now Playing (Spotify, YouTube, Media)" Style="{StaticResource SettingLabelStyle}" />
-                            <CheckBox x:Name="EnableNowPlayingCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="Volume HUD Peek &amp; Scroll-Wheel Volume" Style="{StaticResource SettingLabelStyle}" />
-                            <CheckBox x:Name="EnableVolumeHudCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="Charging / Battery Plug-In Peek (Laptops)" Style="{StaticResource SettingLabelStyle}" />
-                            <CheckBox x:Name="EnableChargingPeekCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="Temporary File Shelf" Style="{StaticResource SettingLabelStyle}" />
-                            <CheckBox x:Name="EnableFileShelfCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="File Shelf Auto-Remove" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Automatically remove staged temp copies (originals are never touched)" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <ComboBox x:Name="ShelfRetentionCombo"
-                                      HorizontalAlignment="Right"
-                                      Style="{StaticResource DarkComboBoxStyle}"
-                                      SelectionChanged="SettingControl_Changed">
-                                <ComboBoxItem Content="Off (Manual only)" Tag="0" />
-                                <ComboBoxItem Content="After 5 Hours" Tag="5" />
-                                <ComboBoxItem Content="After 1 Day" Tag="24" />
-                                <ComboBoxItem Content="After 7 Days" Tag="168" />
-                                <ComboBoxItem Content="After 30 Days" Tag="720" />
-                            </ComboBox>
-                        </Grid>
-
-                        <Border Height="1" Background="#16FFFFFF" Margin="0,2,0,10" />
-
-                        <Grid Margin="0,0,0,8">
-                            <TextBlock Text="Clipboard History (Local SQLite)" Style="{StaticResource SettingLabelStyle}" />
-                            <CheckBox x:Name="EnableClipboardCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-                        <Grid>
-                            <StackPanel>
-                                <TextBlock Text="Clipboard Retention (Unpinned)" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Pinned items are never auto-deleted" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <ComboBox x:Name="ClipboardRetentionCombo"
-                                      HorizontalAlignment="Right"
-                                      Style="{StaticResource DarkComboBoxStyle}"
-                                      SelectionChanged="SettingControl_Changed">
-                                <ComboBoxItem Content="24 Hours" Tag="1" />
-                                <ComboBoxItem Content="7 Days" Tag="7" />
-                                <ComboBoxItem Content="30 Days" Tag="30" />
-                            </ComboBox>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- CALENDAR -->
-                <TextBlock Text="OUTLOOK CALENDAR" Style="{StaticResource SectionHeaderStyle}" />
-                <Border Style="{StaticResource CardBorderStyle}">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,10">
-                            <TextBlock Text="Enable Calendar Integration" Style="{StaticResource SettingLabelStyle}" />
-                            <CheckBox x:Name="EnableCalendarCheck" HorizontalAlignment="Right" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Calendar Provider" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Classic Outlook uses 100% local COM/MAPI with zero network calls" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <ComboBox x:Name="CalendarProviderCombo"
-                                      HorizontalAlignment="Right"
-                                      Style="{StaticResource DarkComboBoxStyle}"
-                                      SelectionChanged="SettingControl_Changed">
-                                <ComboBoxItem Content="Classic Outlook (Local)" Tag="ClassicOutlook" />
-                                <ComboBoxItem Content="Local / URL .ics File" Tag="IcsFallback" />
-                                <ComboBoxItem Content="Disabled" Tag="Disabled" />
-                            </ComboBox>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,10">
-                            <StackPanel>
-                                <TextBlock Text="Pre-Meeting Peek Alert" Style="{StaticResource SettingLabelStyle}" />
-                                <TextBlock Text="Briefly peek the visor before a meeting starts with 1-click Join" Style="{StaticResource SettingSubLabelStyle}" />
-                            </StackPanel>
-                            <ComboBox x:Name="PreMeetingAlertCombo"
-                                      HorizontalAlignment="Right"
-                                      Style="{StaticResource DarkComboBoxStyle}"
-                                      SelectionChanged="SettingControl_Changed">
-                                <ComboBoxItem Content="Off" Tag="0" />
-                                <ComboBoxItem Content="2 minutes before" Tag="2" />
-                                <ComboBoxItem Content="5 minutes before" Tag="5" />
-                                <ComboBoxItem Content="10 minutes before" Tag="10" />
-                                <ComboBoxItem Content="15 minutes before" Tag="15" />
-                            </ComboBox>
-                        </Grid>
-
+            <!-- Scrollable Settings Body -->
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="18,2,14,18">
+                <StackPanel Margin="0,0,4,0">
+                    <!-- APPEARANCE & BEHAVIOR -->
+                    <TextBlock Text="APPEARANCE &amp; BEHAVIOR" Style="{StaticResource SectionHeaderStyle}" Margin="2,12,0,6" />
+                    <Border Style="{StaticResource CardBorderStyle}">
                         <StackPanel>
-                            <TextBlock Text="Optional .ics File Path or URL (Fallback)" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,4" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Visor Style" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Flush top notch or floating pill" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="StyleCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="Flush Top-Edge" Tag="FlushTopEdge" />
+                                    <ComboBoxItem Content="Floating Capsule" Tag="FloatingCapsule" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Idle Mode" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Always visible or auto-hide strip" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="IdleModeCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="Compact Pill" Tag="CompactPill" />
+                                    <ComboBoxItem Content="Auto-Hide Edge Strip" Tag="AutoHideEdgeStrip" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Reduce Motion" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Instant transitions without spring animation" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="ReduceMotionCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Auto-Hide in Fullscreen" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Hide during games and fullscreen video" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="HideFullscreenCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox x:Name="IcsPathTextBox"
-                                         Grid.Column="0"
-                                         Style="{StaticResource DarkTextBoxStyle}"
-                                         LostFocus="IcsPathTextBox_LostFocus" />
-                                <Button Grid.Column="1"
-                                        Content="Browse…"
-                                        Style="{StaticResource VisorPillChipButtonStyle}"
-                                        Margin="8,0,0,0"
-                                        Padding="10,5"
-                                        Click="BrowseIcsButton_Click" />
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Start with Windows" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Launch quietly in your system tray" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="StartWithWindowsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="StartWithWindowsCheck_Click" />
                             </Grid>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-            </StackPanel>
-        </ScrollViewer>
+                    </Border>
 
-        <!-- Footer -->
-        <Border Grid.Row="2"
-                Background="#FF0E1422"
-                BorderBrush="#1EFFFFFF"
-                BorderThickness="0,1,0,0"
-                Padding="20,10">
-            <Grid>
-                <TextBlock Text="VisorTray v0.1.0-beta · Brackley Dev"
-                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                           FontSize="11"
-                           Foreground="#FF64748B"
-                           VerticalAlignment="Center" />
+                    <!-- GLOBAL SHORTCUTS -->
+                    <TextBlock Text="GLOBAL SHORTCUTS" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Toggle Visor" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Expand or collapse from any app" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ToggleHotkeyButton"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            MinWidth="128"
+                                            Padding="10,6"
+                                            Content="Ctrl+Alt+Space"
+                                            Click="ToggleHotkeyButton_Click" />
+                                    <Button Content="Reset"
+                                            Style="{StaticResource VisorTabButtonStyle}"
+                                            Margin="6,0,0,0"
+                                            Padding="6,4"
+                                            FontSize="10.5"
+                                            Click="ResetToggleHotkey_Click" />
+                                </StackPanel>
+                            </Grid>
 
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="Open Data Folder"
-                            Style="{StaticResource VisorPillChipButtonStyle}"
-                            Padding="10,5"
-                            Margin="0,0,8,0"
-                            Click="OpenDataFolderButton_Click" />
-                    <Button Content="Close"
-                            Style="{StaticResource VisorPillChipButtonStyle}"
-                            Background="#2838BDF8"
-                            Foreground="#FF38BDF8"
-                            Padding="14,5"
-                            FontWeight="SemiBold"
-                            Click="CloseButton_Click" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Open Clipboard History" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Jump straight to Clipboard tab" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ClipboardHotkeyButton"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            MinWidth="128"
+                                            Padding="10,6"
+                                            Content="Ctrl+Alt+V"
+                                            Click="ClipboardHotkeyButton_Click" />
+                                    <Button Content="Reset"
+                                            Style="{StaticResource VisorTabButtonStyle}"
+                                            Margin="6,0,0,0"
+                                            Padding="6,4"
+                                            FontSize="10.5"
+                                            Click="ResetClipboardHotkey_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <TextBlock x:Name="HotkeyStatusText"
+                                       Visibility="Collapsed"
+                                       Margin="0,10,0,0"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                       FontSize="11"
+                                       Foreground="#FFFBBF24"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- PRIVACY -->
+                    <TextBlock Text="PRIVACY" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Hide from Screen Capture" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Keep visor invisible in screenshots and screen shares" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="ExcludeCaptureCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Privacy Mode" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Mask clipboard text and image previews" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="PrivacyModeCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- MODULES & RETENTION -->
+                    <TextBlock Text="MODULES &amp; RETENTION" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Now Playing" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
+                                <CheckBox x:Name="EnableNowPlayingCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Volume HUD &amp; Scroll Volume" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
+                                <CheckBox x:Name="EnableVolumeHudCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Charging &amp; Battery Peek" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
+                                <CheckBox x:Name="EnableChargingPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Border Height="1" Background="#14FFFFFF" Margin="0,2,0,12" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Temporary File Shelf" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
+                                <CheckBox x:Name="EnableFileShelfCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="File Shelf Auto-Remove" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Clear staged copies automatically" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ShelfRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="Off (Manual only)" Tag="0" />
+                                    <ComboBoxItem Content="After 5 Hours" Tag="5" />
+                                    <ComboBoxItem Content="After 1 Day" Tag="24" />
+                                    <ComboBoxItem Content="After 7 Days" Tag="168" />
+                                    <ComboBoxItem Content="After 30 Days" Tag="720" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Border Height="1" Background="#14FFFFFF" Margin="0,0,0,12" />
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Clipboard History" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
+                                <CheckBox x:Name="EnableClipboardCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Clipboard Retention" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Pinned items are always kept" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="ClipboardRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="24 Hours" Tag="1" />
+                                    <ComboBoxItem Content="7 Days" Tag="7" />
+                                    <ComboBoxItem Content="30 Days" Tag="30" />
+                                </ComboBox>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- CALENDAR -->
+                    <TextBlock Text="OUTLOOK CALENDAR" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Enable Calendar" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
+                                <CheckBox x:Name="EnableCalendarCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Calendar Source" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Classic Outlook (local) or .ics file" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="CalendarProviderCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="Classic Outlook" Tag="ClassicOutlook" />
+                                    <ComboBoxItem Content="Local / URL .ics File" Tag="IcsFallback" />
+                                    <ComboBoxItem Content="Disabled" Tag="Disabled" />
+                                </ComboBox>
+                            </Grid>
+
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Pre-Meeting Peek" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Alert with 1-click Join before start" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <ComboBox x:Name="PreMeetingAlertCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                    <ComboBoxItem Content="Off" Tag="0" />
+                                    <ComboBoxItem Content="2 minutes before" Tag="2" />
+                                    <ComboBoxItem Content="5 minutes before" Tag="5" />
+                                    <ComboBoxItem Content="10 minutes before" Tag="10" />
+                                    <ComboBoxItem Content="15 minutes before" Tag="15" />
+                                </ComboBox>
+                            </Grid>
+
+                            <StackPanel>
+                                <TextBlock Text="Optional .ics File or URL" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="IcsPathTextBox"
+                                             Grid.Column="0"
+                                             Style="{StaticResource DarkTextBoxStyle}"
+                                             LostFocus="IcsPathTextBox_LostFocus" />
+                                    <Button Grid.Column="1"
+                                            Content="Browse…"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Margin="8,0,0,0"
+                                            Padding="12,6"
+                                            Click="BrowseIcsButton_Click" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
-            </Grid>
-        </Border>
-    </Grid>
+            </ScrollViewer>
+
+            <!-- Footer -->
+            <Border Grid.Row="2"
+                    Background="#FF0E1422"
+                    BorderBrush="#1AFFFFFF"
+                    BorderThickness="0,1,0,0"
+                    Padding="18,10">
+                <Grid>
+                    <TextBlock Text="VisorTray v0.1.0-beta · Brackley Dev"
+                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                               FontSize="11"
+                               Foreground="#FF64748B"
+                               VerticalAlignment="Center" />
+
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Content="Open Data Folder"
+                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                Padding="10,6"
+                                Margin="0,0,8,0"
+                                Click="OpenDataFolderButton_Click" />
+                        <Button Content="Done"
+                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                Background="#2838BDF8"
+                                Foreground="#FF38BDF8"
+                                Padding="16,6"
+                                FontWeight="SemiBold"
+                                Click="CloseButton_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
 </Window>

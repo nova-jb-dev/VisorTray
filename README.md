@@ -4,7 +4,7 @@
 
 # VisorTray
 
-A lightweight, native Windows dynamic visor / top-edge HUD for **Now Playing** media controls, **Volume HUD**, **Temporary File Shelf**, **Clipboard History**, and local **Classic Outlook Calendar** integration — built with `.NET 10` WPF by **Brackley Dev** and packaged as both a per-user Windows Installer (`VisorTray-Setup.exe`) and a portable standalone `.exe`.
+A lightweight, native Windows dynamic visor / top-edge HUD for **Omnisearch & Quick Actions**, **Live Visor Timers**, **Now Playing** media & audio switching, **Mic/Webcam Active Indicators**, **Downloads Watcher & Temporary File Shelf**, **Clipboard History**, **Volume & Device Connect/Disconnect HUDs**, and local **Classic Outlook Calendar** integration — built with `.NET 10` WPF by **Brackley Dev** and packaged as both a per-user Windows Installer (`VisorTray-Setup.exe`) and a portable standalone `.exe`.
 
 ## Download
 
@@ -32,9 +32,10 @@ A lightweight, native Windows dynamic visor / top-edge HUD for **Now Playing** m
 
 VisorTray is designed to be **100% local-first** with zero telemetry, zero analytics, zero cloud sync, and zero background network calls:
 
-- **Local-first with minimal optional network checks:** Settings, staged shelf files, SQLite clipboard history, media controls, volume HUD, and Classic Outlook calendar access all operate strictly locally on your PC. The only optional outbound requests are:
-  1. **GitHub Release update check** (toggleable in Settings): a lightweight check against `https://api.github.com/repos/nova-jb-dev/VisorTray/releases/latest` so the system tray popout can notify you when a newer `VisorTray-Setup.exe` is published (zero personal data sent).
-  2. **Optional remote `.ics` URL:** only if you explicitly enter an `https://` calendar feed URL in Settings.
+- **Local-first with minimal optional network checks:** Settings, app indexing, offline calculator, live timers, mic/camera detection, staged shelf files, SQLite clipboard history, media controls, volume/device HUDs, and Classic Outlook calendar access all operate strictly locally on your PC. The only optional outbound requests are:
+  1. **GitHub Release update check** (toggleable in Settings): a lightweight check against `https://api.github.com/repos/nova-jb-dev/VisorTray/releases/latest` (including a throttled re-check when opening the tray popout) that shows a subtle green ring around the pill dot and a tray download banner when a newer `VisorTray-Setup.exe` is published (zero personal data sent).
+  2. **Explicit Omnisearch web actions:** browser navigation only occurs when you explicitly execute a web command such as `search <prompt>` or open a URL in your default browser.
+  3. **Optional remote `.ics` URL:** only if you explicitly enter an `https://` calendar feed URL in Settings.
 - **Classic Outlook Calendar:** Uses local late-bound COM/MAPI against an already-running Classic Outlook desktop instance — zero Microsoft Graph OAuth, zero tokens, zero internet access. (The only optional outbound HTTP request in the entire app occurs if *you explicitly configure* a remote `https://` `.ics` calendar URL in Settings.)
 - **Password Manager Clipboard Exclusion:** Honors native Windows clipboard privacy formats (`ExcludeClipboardContentFromMonitorProcessing`, `CanIncludeInClipboardHistory = 0`, `Clipboard Viewer Ignore`, `ConcealedType`) so desktop password managers are never recorded.
 - **Screen Capture Exclusion & Privacy Mode:** Uses `WDA_EXCLUDEFROMCAPTURE` by default so the visor stays invisible during screenshots, Teams/Zoom screen shares, and recordings, plus an instant **Privacy Mode** toggle to mask Clipboard History previews.
@@ -50,18 +51,25 @@ VisorTray is designed to be **100% local-first** with zero telemetry, zero analy
 - **Styles & Idle Modes:** Choose **Flush Top-Edge** or **Floating Capsule**, and **Compact Pill** or **Auto-Hide Edge Strip** (hover top-center to wake).
 - **Fullscreen & Game Auto-Hide:** Automatically hides during fullscreen videos, games, and presentations (`SHQueryUserNotificationState` + primary-monitor borderless fullscreen detection).
 
-### Now Playing (Spotify, YouTube, Browsers & Media Apps)
-- **WinRT GSMTC Integration:** Tracks Spotify, Brave/Chrome/Edge/Firefox YouTube, VLC, Apple Music, and Windows media apps simultaneously.
+### Omnisearch, App Launcher & Live Visor Timers (`Ctrl+Alt+K`)
+- **Keyboard-First Command Bar:** Press **`Ctrl+Alt+K`** (customizable in Settings) from any app to launch Omnisearch with instant keyboard focus (`↑`/`↓`, `Enter`, `Tab`, `Esc`).
+- **Local Windows App Launcher:** Fast local fuzzy & acronym search across Start Menu shortcuts (with native icons) and installed Windows Store/UWP/MSIX apps (`shell:AppsFolder`).
+- **Live Visor Timers & Countdowns:** Type natural commands like `timer 10m`, `timer 25m focus`, `timer 1h 30m`, or `timer 45s` to display a live countdown pill right inside the visor (`⏱ 09:42`, turning warm amber under 60s), manage active timers with Pause/`+5m`/Cancel, and get a completion peek with a subtle chime and `+5m` / `Dismiss`.
+- **Offline Calculator, Clipboard Jump & Quick Commands:** Inline math (`24 * 7`, `15% of 240`, `sqrt(81)`), `clip <query>`, system commands (`mute`, `lock`, `privacy`, `settings`, `guide`, `shelf`), and explicit web searches (`search <prompt>`, `g <prompt>`, `yt <prompt>` with configurable Google / DuckDuckGo / Bing / Brave engine).
+
+### Now Playing & Audio Output / Microphone Switchers
+- **WinRT GSMTC Integration:** Tracks Spotify, Brave/Chrome/Edge/Firefox YouTube, VLC, Apple Music, and Windows media apps simultaneously, with smooth right-edge enter/exit transitions.
 - **Compact Pill & Live Waveform:** Displays album artwork thumbnail, source badge, track title, and a 5-bar real-time WASAPI audio waveform (timer stops automatically when paused).
 - **Smart Auto-Switching & Multi-Session Chips:** Automatically switches the pill to whichever app resumes playback, while letting you browse and control all active sessions in the expanded card.
-- **Full Controls & Audio Output Switcher:** Play/pause/prev/next, interactive scrub bar, volume slider, brief track-change peeks, and a zero-focus-steal inline **Core Audio Output Device switcher** (speakers ↔ headphones).
+- **Full Controls & Dual Audio Switchers:** Play/pause/prev/next, interactive scrub bar, volume slider, brief track-change peeks, and zero-focus-steal inline **Core Audio Output (`🎧`) and Microphone Input (`🎙`) switchers**.
 
-### Volume HUD & Charging Peek
-- **Event-Driven Core Audio Listener (`IAudioEndpointVolumeCallback`):** Instantly peeks a spring-animated volume bar, icon, and percentage when using hardware volume keys, headset wheels, or the Windows mixer, auto-collapsing after ~1.5s.
-- **Scroll-Wheel Volume:** Scroll directly over the pill to adjust system volume (scrolling up unmutes automatically) with zero focus steal.
-- **Charging / Battery Peek (`WM_POWERBROADCAST`):** Brief plug-in/unplug peek on laptops (quiet on desktops).
+### Mic / Webcam Active Indicator, Volume & Device Peeks
+- **Hardware-Level Mic & Webcam Indicator:** Uses native Windows Core Audio capture sessions (`IAudioSessionManager2`) and Media Foundation (`IMFSensorActivityMonitor`) to switch the left pill dot to **green (`Cam in use`)** or **orange (`Mic in use`)** whenever Teams, Zoom, Discord, Camera, Sound Recorder, or browsers access your hardware.
+- **Device Connect / Disconnect Peek:** Event-driven heads-up peek (`🎧`, `🎙`, `⌨`, `🖱`, `📷`, `🎮`, `🔌`) whenever Bluetooth headphones, microphones, keyboards, mice, or USB gear connect or disconnect.
+- **Volume HUD & Charging Peek:** Event-driven Core Audio listener (`IAudioEndpointVolumeCallback`), scroll-wheel volume over the pill, and laptop plug-in/unplug charging peeks.
 
-### Temporary File Shelf (Drag-and-Hold)
+### Temporary File Shelf & Downloads Watcher Peek
+- **Downloads Watcher Auto-Shelf Peek:** Watches your Windows `Downloads` folder (ignoring incomplete `.crdownload` / `.part` / `.tmp` files) and briefly peeks finished downloads with three clean actions: **Add to Shelf**, **Copy** (`CF_HDROP` for direct `Ctrl+V`), and **Open**.
 - **Drag-to-Wake Drop Zone:** Drag one or multiple files (any file type or folder) onto the top-center visor to wake and expand the Shelf.
 - **Originals Untouched:** Stages copies under `%LOCALAPPDATA%\VisorTray\shelf` preserving exact filenames, with configurable **Auto-Remove retention** (`Off`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days`).
 - **Native Drag-Out (`CF_HDROP`):** Drag individual items — or **⇪ Drag All (N)** — straight back out into Explorer, Outlook, Teams, Slack, Discord, or browser upload inputs, alongside quick actions for **Open**, **Copy Path**, **Reveal in Explorer**, **Remove**, and **Clear All**.
@@ -74,9 +82,9 @@ VisorTray is designed to be **100% local-first** with zero telemetry, zero analy
 - **Local Classic Outlook COM/MAPI + Optional `.ics` Fallback:** Shows today's schedule, highlights live & next meetings, displays a compact pill countdown (`Standup · 5m` / `Standup · Now`), and fires a brief pre-meeting peek alert.
 - **One-Click Join:** Automatically extracts **Microsoft Teams**, **Zoom**, **Google Meet**, and **Webex** meeting links.
 
-### Custom System Tray Popout & Settings
-- **Stylised Tray Popout:** Left- or right-clicking the system tray icon opens a dark rounded WPF popout anchored above the tray with live status, quick toggles, and a **⚙ Settings** button.
-- **Instant-Save `VisorTray Settings`:** Configure styles, idle mode, live shortcuts with conflict detection, privacy, modules, shelf/clipboard retention, calendar `.ics` fallback, and **Start with Windows**.
+### Custom System Tray Popout, User Guide & Settings
+- **Stylised Tray Popout:** Left- or right-clicking the system tray icon opens a dark rounded WPF popout anchored above the tray with live status, **Expand / Collapse**, **Open Clipboard History**, **Open Omnisearch**, quick toggles, a **`?` User Guide** button, a **⚙ Settings** button, and a live update download banner (plus a pulsing green ring around the pill dot when a newer release drops).
+- **Instant-Save `VisorTray Settings`:** Configure styles, idle mode, live shortcuts with conflict detection (suspending active hotkeys during capture), privacy, modules, shelf/clipboard retention, default web search engine, calendar `.ics` fallback, and **Start with Windows**.
 
 ---
 
@@ -85,8 +93,9 @@ VisorTray is designed to be **100% local-first** with zero telemetry, zero analy
 | Shortcut | Scope | Action |
 | :--- | :--- | :--- |
 | `Ctrl+Alt+Space` *(customizable)* | Global | Expand / collapse the visor |
+| `Ctrl+Alt+K` *(customizable)* | Global | Open **Omnisearch & Quick Actions** (apps, timers, calc, web search) |
 | `Ctrl+Alt+V` *(customizable)* | Global | Open visor directly to **Clipboard History** |
-| `Esc` | Visor Expanded | Collapse the visor |
+| `Esc` | Visor / Omnisearch | Collapse the visor |
 | `Scroll Wheel` | Hovering Pill / Header | Adjust system volume directly (zero focus steal) |
 
 ---
@@ -102,11 +111,14 @@ All settings save automatically to `%APPDATA%\VisorTray\settings.json`:
 | | Reduce Motion | `Off` | Disables spring animations and waveform motion |
 | | Auto-Hide in Fullscreen | `On` | Hides visor during fullscreen video/games |
 | | Start with Windows | `Off` *(On via installer task)* | Registers `VisorTray.exe --startup` in Windows Startup Apps |
+| | Check for Updates | `On` | Checks GitHub Releases on launch & tray open; shows pulsing green ring on pill dot |
 | **Shortcuts** | Toggle Visor | `Ctrl+Alt+Space` | Global toggle hotkey (live capture with conflict detection) |
 | | Open Clipboard History | `Ctrl+Alt+V` | Global clipboard hotkey |
+| | Open Omnisearch | `Ctrl+Alt+K` | Global launcher & quick actions hotkey |
 | **Privacy** | Exclude from Screen Capture | `On` | Applies `WDA_EXCLUDEFROMCAPTURE` |
 | | Privacy Mode | `Off` | Masks clipboard text & image previews |
-| **Modules** | Now Playing / Volume HUD / Charging / File Shelf / Clipboard / Calendar | `On` | Independently toggle each module |
+| **Modules** | Now Playing / Volume HUD / Charging / Device Connect Peek / Mic & Cam Indicator / File Shelf / Downloads Watcher / Clipboard / Omnisearch / Calendar | `On` | Independently toggle each module |
+| | Default Web Search Engine | `Google` | `Google`, `DuckDuckGo`, `Bing`, or `Brave Search` |
 | | File Shelf Auto-Remove | `24 Hours` | `Off`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days` |
 | | Clipboard Retention | `7 Days` | `Off`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days` (pinned items kept) |
 | **Calendar** | Provider | `Classic Outlook (Local)` | `Classic Outlook (Local)`, `Local / URL .ics File`, or `Disabled` |

@@ -6,17 +6,23 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using VisorTray.Core.Abstractions;
 using VisorTray.Core.Calendar;
 using VisorTray.Core.Clipboard;
+using VisorTray.Core.Downloads;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
+using VisorTray.Core.Omnisearch;
 using VisorTray.Core.Physics;
+using VisorTray.Core.Privacy;
 using VisorTray.Core.Settings;
 using VisorTray.Core.Shelf;
+using VisorTray.Core.Timers;
+using VisorTray.Core.Updates;
 using VisorTray.Core.Visor;
 using VisorTray.Native;
 using VisorTray.Services;
@@ -46,6 +52,7 @@ public partial class VisorWindow : Window
     private readonly DispatcherTimer _shelfPruneTimer;
     private readonly DispatcherTimer _waveformTimer;
     private readonly DispatcherTimer _timelineTimer;
+    private readonly DispatcherTimer _visorTimerTick;
     private readonly Stopwatch _frameClock = new();
     private readonly Stopwatch _waveformClock = new();
     private readonly TrackChangeDetector _trackChangeDetector = new();
@@ -53,12 +60,22 @@ public partial class VisorWindow : Window
     private readonly PowerStatusEvaluator _powerStatusEvaluator = new();
     private readonly LocalFileShelfStore _shelfStore = new();
     private readonly SqliteClipboardHistoryStore _clipboardStore = new();
+    private readonly OmnisearchEngine _omnisearchEngine = new();
+    private readonly WindowsAppIndexerService _appIndexer = new();
+    private readonly VisorTimerManager _timerManager = new();
+    private VisorTimerSnapshot? _completedTimerPeek;
+    private UpdateAvailability? _availableUpdate;
+    private bool _isUpdateRingAnimating;
     private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _clipboardThumbCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImageSource?> _omnisearchIconCache = new(StringComparer.OrdinalIgnoreCase);
 
     private VisorHudKind _activeHudKind = VisorHudKind.None;
     private IReadOnlyList<ShelfItem> _shelfItems = Array.Empty<ShelfItem>();
     private IReadOnlyList<ClipboardEntry> _clipboardEntries = Array.Empty<ClipboardEntry>();
+    private IReadOnlyList<OmnisearchResult> _omnisearchResults = Array.Empty<OmnisearchResult>();
+    private int _omnisearchSelectedIndex;
+    private bool _isOmnisearchMode;
     private bool _isDraggingOut;
     private Point _dragStartPoint;
     private string[]? _pendingDragPaths;
@@ -82,11 +99,32 @@ public partial class VisorWindow : Window
     private long _lastWaveTicks;
     private int _activeTabIndex;
 
+    private enum AudioDeviceOverlayMode
+    {
+        None,
+        Output,
+        Input
+    }
+
     private GlobalHotkeyService? _hotkeyService;
     private FullscreenMonitorService? _fullscreenService;
     private DismissInputHookService? _dismissHookService;
     private MediaSessionService? _mediaService;
     private CoreAudioService? _audioService;
+    private PrivacyDeviceMonitorService? _privacyMonitorService;
+    private DownloadsWatcherService? _downloadsWatcherService;
+    private DeviceConnectionMonitorService? _deviceMonitorService;
+    private PrivacyActivitySnapshot _privacyActivity = PrivacyActivitySnapshot.Empty;
+    private AudioDeviceOverlayMode _audioOverlayMode = AudioDeviceOverlayMode.None;
+    private CompletedDownloadInfo? _activeDownloadPeek;
+
+    private bool _hadActiveMediaSession;
+    private MediaSessionSnapshot? _lastActiveMediaSnapshot;
+    private BitmapImage? _lastActiveMediaArtwork;
+    private MediaSessionSnapshot? _exitingMediaSnapshot;
+    private BitmapImage? _exitingMediaArtwork;
+    private bool _isMediaExiting;
+    private int _mediaTransitionToken;
 
     private string? _lastRenderedArtKey;
     private BitmapImage? _cachedArtworkImage;
@@ -96,6 +134,9 @@ public partial class VisorWindow : Window
     public bool IsPinnedExpanded => _stateMachine.IsPinnedExpanded;
     public bool IsManuallyHidden => _stateMachine.IsManuallyHidden;
     public event EventHandler? VisualStateChanged;
+    public Action? OpenSettingsRequested { get; set; }
+    public Action? OpenUserGuideRequested { get; set; }
+    public Action<Action<VisorSettings>>? MutateSettingsRequested { get; set; }
 
     public VisorWindow(VisorSettings settings)
     {
@@ -123,9 +164,20 @@ public partial class VisorWindow : Window
         };
         _transientPeekTimer.Tick += (_, _) =>
         {
+            // Keep interactive Download / Timer Complete peeks alive while hovered
+            if ((_activeHudKind is VisorHudKind.DownloadPeek or VisorHudKind.TimerComplete) && PillSurface.IsMouseOver)
+            {
+                _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(1200);
+                return;
+            }
+
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
+            _activeHudActionUrl = null;
+            _activeDownloadPeek = null;
+            _completedTimerPeek = null;
             _stateMachine.SetTransientPeek(false);
+            UpdateTargetAndAnimate();
             UpdateChromeForState(_stateMachine.CurrentState);
             SyncMediaTimers();
         };
@@ -157,6 +209,12 @@ public partial class VisorWindow : Window
             Interval = TimeSpan.FromMilliseconds(500)
         };
         _timelineTimer.Tick += (_, _) => UpdateTimelineUi();
+
+        _visorTimerTick = new DispatcherTimer(DispatcherPriority.Normal)
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _visorTimerTick.Tick += OnVisorTimerTick;
 
         _stateMachine.StateChanged += OnVisorStateChanged;
 
@@ -192,6 +250,10 @@ public partial class VisorWindow : Window
             _clipboardService = new ClipboardMonitorService(_clipboardStore, Dispatcher);
             _clipboardService.HistoryChanged += (_, _) => Dispatcher.BeginInvoke(() => _ = RefreshClipboardAsync());
             _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardRetentionHours);
+
+            _deviceMonitorService = new DeviceConnectionMonitorService();
+            _deviceMonitorService.DeviceConnected += (_, notification) => ShowDeviceConnectedHud(notification);
+            _deviceMonitorService.Attach(_hwndSource, _settings.EnableDeviceConnectedPeek);
         }
 
         _dismissHookService = new DismissInputHookService(
@@ -210,6 +272,14 @@ public partial class VisorWindow : Window
         _audioService.AudioDevicesChanged += (_, _) => RefreshAudioUi();
         _audioService.VolumeChanged += (_, args) => OnSystemVolumeChanged(args);
         RefreshAudioUi();
+
+        _privacyMonitorService = new PrivacyDeviceMonitorService(Dispatcher);
+        _privacyMonitorService.ActivityChanged += (_, snapshot) => OnPrivacyActivityChanged(snapshot);
+        _privacyMonitorService.Configure(_settings.EnableMediaPrivacyIndicators);
+
+        _downloadsWatcherService = new DownloadsWatcherService(Dispatcher);
+        _downloadsWatcherService.DownloadCompleted += (_, download) => ShowDownloadPeekHud(download);
+        _downloadsWatcherService.Configure(_settings.EnableDownloadsWatcher);
 
         if (NativeMethods.TryGetPowerStatus(out var initialPower))
         {
@@ -241,10 +311,15 @@ public partial class VisorWindow : Window
     {
         bool hotkeyChanged =
             !string.Equals(_settings.ToggleHotkey, updated.ToggleHotkey, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(_settings.ClipboardHotkey, updated.ClipboardHotkey, StringComparison.OrdinalIgnoreCase);
+            !string.Equals(_settings.ClipboardHotkey, updated.ClipboardHotkey, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_settings.OmnisearchHotkey, updated.OmnisearchHotkey, StringComparison.OrdinalIgnoreCase) ||
+            _settings.EnableOmnisearch != updated.EnableOmnisearch;
         bool captureChanged = _settings.ExcludeFromScreenCapture != updated.ExcludeFromScreenCapture;
         bool fullscreenChanged = _settings.HideInFullscreen != updated.HideInFullscreen;
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
+        bool privacyIndicatorsChanged = _settings.EnableMediaPrivacyIndicators != updated.EnableMediaPrivacyIndicators;
+        bool downloadsWatcherChanged = _settings.EnableDownloadsWatcher != updated.EnableDownloadsWatcher;
+        bool deviceConnectedPeekChanged = _settings.EnableDeviceConnectedPeek != updated.EnableDeviceConnectedPeek;
         bool clipboardConfigChanged =
             _settings.EnableClipboardHistory != updated.EnableClipboardHistory ||
             _settings.ClipboardRetentionHours != updated.ClipboardRetentionHours;
@@ -273,6 +348,15 @@ public partial class VisorWindow : Window
             RegisterHotkeys();
         }
 
+        if (!_settings.EnableOmnisearch && _isOmnisearchMode)
+        {
+            SetOmnisearchMode(false);
+        }
+        else if (_isOmnisearchMode)
+        {
+            RefreshOmnisearchResults();
+        }
+
         if (nowPlayingChanged)
         {
             if (_settings.EnableNowPlaying && _mediaService is not null)
@@ -281,6 +365,25 @@ public partial class VisorWindow : Window
             }
 
             OnMediaSessionsUpdated();
+        }
+
+        if (privacyIndicatorsChanged)
+        {
+            _privacyMonitorService?.Configure(_settings.EnableMediaPrivacyIndicators);
+            if (!_settings.EnableMediaPrivacyIndicators)
+            {
+                _privacyActivity = PrivacyActivitySnapshot.Empty;
+            }
+        }
+
+        if (downloadsWatcherChanged)
+        {
+            _downloadsWatcherService?.Configure(_settings.EnableDownloadsWatcher);
+        }
+
+        if (deviceConnectedPeekChanged)
+        {
+            _deviceMonitorService?.Configure(_settings.EnableDeviceConnectedPeek);
         }
 
         if (clipboardConfigChanged)
@@ -310,6 +413,12 @@ public partial class VisorWindow : Window
         UpdateChromeForState(_stateMachine.CurrentState);
     }
 
+    public void SetUpdateAvailable(UpdateAvailability? update)
+    {
+        _availableUpdate = update;
+        UpdateChromeForState(_stateMachine.CurrentState);
+    }
+
     public void TogglePinnedExpanded()
     {
         _hoverMonitorTimer.Stop();
@@ -331,7 +440,9 @@ public partial class VisorWindow : Window
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
-        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+        _activeDownloadPeek = null;
+        SetOmnisearchMode(false);
+        CloseAudioDeviceOverlay();
         _stateMachine.Collapse();
     }
 
@@ -379,16 +490,43 @@ public partial class VisorWindow : Window
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
+        _activeDownloadPeek = null;
+        SetOmnisearchMode(false);
         SelectTab(2);
         _stateMachine.PinExpanded();
         _ = RefreshClipboardAsync();
     }
 
-    public (bool ToggleOk, bool ClipboardOk) TryApplyHotkeys(string toggleShortcut, string clipboardShortcut)
+    public void OpenOmnisearch()
+    {
+        if (!_settings.EnableOmnisearch)
+        {
+            return;
+        }
+
+        CaptureExternalForegroundWindow();
+        _hoverMonitorTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+        _activeDownloadPeek = null;
+
+        SetOmnisearchMode(true);
+        OmnisearchBox.Text = string.Empty;
+        _omnisearchSelectedIndex = 0;
+        _stateMachine.PinExpanded();
+        RefreshOmnisearchResults();
+        FocusOmnisearchInput();
+        _ = EnsureAppsIndexedAndRefreshAsync();
+    }
+
+    public (bool ToggleOk, bool ClipboardOk, bool OmnisearchOk) TryApplyHotkeys(
+        string toggleShortcut,
+        string clipboardShortcut,
+        string omnisearchShortcut)
     {
         if (_hotkeyService is null)
         {
-            return (true, true);
+            return (true, true, true);
         }
 
         bool toggleOk = _hotkeyService.Register(
@@ -397,7 +535,15 @@ public partial class VisorWindow : Window
             () =>
             {
                 CaptureExternalForegroundWindow();
-                _stateMachine.TogglePinnedExpanded();
+                if (_stateMachine.IsPinnedExpanded && _isOmnisearchMode)
+                {
+                    SetOmnisearchMode(false);
+                }
+                else
+                {
+                    SetOmnisearchMode(false);
+                    _stateMachine.TogglePinnedExpanded();
+                }
             });
 
         bool clipboardOk = _hotkeyService.Register(
@@ -405,7 +551,7 @@ public partial class VisorWindow : Window
             clipboardShortcut,
             () =>
             {
-                if (_stateMachine.IsPinnedExpanded && _activeTabIndex == 2)
+                if (_stateMachine.IsPinnedExpanded && !_isOmnisearchMode && _activeTabIndex == 2)
                 {
                     Collapse();
                 }
@@ -415,7 +561,30 @@ public partial class VisorWindow : Window
                 }
             });
 
-        return (toggleOk, clipboardOk);
+        bool omnisearchOk = true;
+        if (_settings.EnableOmnisearch)
+        {
+            omnisearchOk = _hotkeyService.Register(
+                GlobalHotkeyService.OmnisearchHotkeyId,
+                omnisearchShortcut,
+                () =>
+                {
+                    if (_stateMachine.IsPinnedExpanded && _isOmnisearchMode)
+                    {
+                        Collapse();
+                    }
+                    else
+                    {
+                        OpenOmnisearch();
+                    }
+                });
+        }
+        else
+        {
+            _hotkeyService.Unregister(GlobalHotkeyService.OmnisearchHotkeyId);
+        }
+
+        return (toggleOk, clipboardOk, omnisearchOk);
     }
 
     public void SuspendHotkeys()
@@ -436,6 +605,15 @@ public partial class VisorWindow : Window
             return $"Playing · {activeMedia.AppDisplayName}";
         }
 
+        VisorTimerSnapshot? primaryTimer = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primaryTimer is not null)
+        {
+            string tStr = VisorTimerManager.FormatCountdown(primaryTimer.Remaining);
+            return primaryTimer.IsDefaultLabel
+                ? $"Timer · {tStr}"
+                : $"{primaryTimer.Label} · {tStr}";
+        }
+
         string? meeting = _settings.EnableCalendar ? _calendarService?.Summary.CompactBadgeText : null;
         if (!string.IsNullOrWhiteSpace(meeting))
         {
@@ -447,12 +625,17 @@ public partial class VisorWindow : Window
             return _shelfItems.Count == 1 ? "1 file on Shelf" : $"{_shelfItems.Count} files on Shelf";
         }
 
+        if (_settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive)
+        {
+            return _privacyActivity.ExpandedBadgeText;
+        }
+
         return $"{AppVersionInfo.DisplayTag} · Ready";
     }
 
     private void RegisterHotkeys()
     {
-        TryApplyHotkeys(_settings.ToggleHotkey, _settings.ClipboardHotkey);
+        TryApplyHotkeys(_settings.ToggleHotkey, _settings.ClipboardHotkey, _settings.OmnisearchHotkey);
     }
 
     private void CaptureExternalForegroundWindow()
@@ -492,7 +675,8 @@ public partial class VisorWindow : Window
         }
         else
         {
-            OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+            SetOmnisearchMode(false);
+            CloseAudioDeviceOverlay();
             ShelfDropOverlay.Visibility = Visibility.Collapsed;
             if (state == VisorVisualState.Hidden)
             {
@@ -509,7 +693,7 @@ public partial class VisorWindow : Window
 
     private void UpdateTargetAndAnimate()
     {
-        VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style);
+        VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style, _activeHudKind);
         _springEngine.SetTarget(target, snapImmediately: _settings.ReduceMotion);
 
         if (_settings.ReduceMotion || (_springEngine.IsSettled && _hudFillSpring.IsSettled))
@@ -626,6 +810,14 @@ public partial class VisorWindow : Window
             ? _mediaService.Sessions
             : Array.Empty<MediaSessionSnapshot>();
 
+        bool hasActiveNow = active is not null;
+        bool hadActiveBefore = _hadActiveMediaSession;
+        bool canAnimateCompactTransition =
+            !_settings.ReduceMotion &&
+            _activeHudKind == VisorHudKind.None &&
+            _stateMachine.CurrentState is VisorVisualState.Compact or VisorVisualState.Peek;
+
+        // Track-change peek only when a track changes (keeps source-to-source swaps snappy)
         bool isNewTrack = _trackChangeDetector.Observe(active);
         if (isNewTrack &&
             _activeHudKind == VisorHudKind.None &&
@@ -637,10 +829,158 @@ public partial class VisorWindow : Window
             _transientPeekTimer.Start();
         }
 
+        MediaSessionSnapshot? previousSnapshot = _lastActiveMediaSnapshot;
+        BitmapImage? previousArtwork = _lastActiveMediaArtwork;
+
         UpdateArtworkCache(active);
         UpdateExpandedNowPlayingUi(active, allSessions);
-        UpdateChromeForState(_stateMachine.CurrentState);
+
+        _hadActiveMediaSession = hasActiveNow;
+        if (hasActiveNow && active is not null)
+        {
+            _lastActiveMediaSnapshot = active;
+            _lastActiveMediaArtwork = _cachedArtworkImage;
+        }
+        else
+        {
+            _lastActiveMediaSnapshot = null;
+            _lastActiveMediaArtwork = null;
+        }
+
+        if (hasActiveNow && !hadActiveBefore)
+        {
+            // None -> Media: cancel any in-flight exit, render media, and blow out from the right edge
+            CancelMediaTransitionAnimation(resetVisuals: true);
+            UpdateChromeForState(_stateMachine.CurrentState);
+            if (canAnimateCompactTransition)
+            {
+                PlayMediaBlowOutAnimation();
+            }
+        }
+        else if (!hasActiveNow && hadActiveBefore && previousSnapshot is not null && canAnimateCompactTransition)
+        {
+            // Media -> None: hoover outgoing media into the right-hand edge, then fade in idle VisorTray
+            BeginMediaVacuumExitAnimation(previousSnapshot, previousArtwork);
+        }
+        else
+        {
+            // Direct Media A -> Media B swap (e.g. YouTube <-> Spotify) or non-compact state: instant & concise
+            CancelMediaTransitionAnimation(resetVisuals: true);
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+
         SyncMediaTimers();
+    }
+
+    private void CancelMediaTransitionAnimation(bool resetVisuals)
+    {
+        _mediaTransitionToken++;
+        _isMediaExiting = false;
+        _exitingMediaSnapshot = null;
+        _exitingMediaArtwork = null;
+
+        if (resetVisuals)
+        {
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            NormalHeaderLayer.BeginAnimation(OpacityProperty, null);
+
+            HeaderMediaScale.ScaleX = 1.0;
+            HeaderMediaScale.ScaleY = 1.0;
+            HeaderMediaTranslate.X = 0.0;
+            NormalHeaderLayer.Opacity = 1.0;
+        }
+    }
+
+    private void PlayMediaBlowOutAnimation()
+    {
+        int token = ++_mediaTransitionToken;
+        var duration = new Duration(TimeSpan.FromMilliseconds(240));
+        var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.24 };
+
+        var scaleX = new DoubleAnimation(0.20, 1.0, duration) { EasingFunction = ease };
+        var scaleY = new DoubleAnimation(0.70, 1.0, duration) { EasingFunction = ease };
+        var translateX = new DoubleAnimation(28.0, 0.0, duration) { EasingFunction = ease };
+        var fadeIn = new DoubleAnimation(0.0, 1.0, new Duration(TimeSpan.FromMilliseconds(160)))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        scaleX.Completed += (_, _) =>
+        {
+            if (token != _mediaTransitionToken)
+            {
+                return;
+            }
+
+            CancelMediaTransitionAnimation(resetVisuals: true);
+        };
+
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
+        HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, translateX);
+        NormalHeaderLayer.BeginAnimation(OpacityProperty, fadeIn);
+    }
+
+    private void BeginMediaVacuumExitAnimation(MediaSessionSnapshot outgoing, BitmapImage? outgoingArtwork)
+    {
+        int token = ++_mediaTransitionToken;
+        _isMediaExiting = true;
+        _exitingMediaSnapshot = outgoing;
+        _exitingMediaArtwork = outgoingArtwork;
+
+        UpdateChromeForState(_stateMachine.CurrentState);
+
+        var duration = new Duration(TimeSpan.FromMilliseconds(200));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+        var scaleX = new DoubleAnimation(1.0, 0.12, duration) { EasingFunction = ease };
+        var scaleY = new DoubleAnimation(1.0, 0.56, duration) { EasingFunction = ease };
+        var translateX = new DoubleAnimation(0.0, 34.0, duration) { EasingFunction = ease };
+        var fadeOut = new DoubleAnimation(1.0, 0.0, duration) { EasingFunction = ease };
+
+        fadeOut.Completed += (_, _) =>
+        {
+            if (token != _mediaTransitionToken)
+            {
+                return;
+            }
+
+            _isMediaExiting = false;
+            _exitingMediaSnapshot = null;
+            _exitingMediaArtwork = null;
+
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            HeaderMediaScale.ScaleX = 1.0;
+            HeaderMediaScale.ScaleY = 1.0;
+            HeaderMediaTranslate.X = 0.0;
+
+            UpdateChromeForState(_stateMachine.CurrentState);
+            SyncMediaTimers();
+
+            // Softly fade the idle VisorTray pill back into place
+            var idleFade = new DoubleAnimation(0.0, 1.0, new Duration(TimeSpan.FromMilliseconds(140)))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            idleFade.Completed += (_, _) =>
+            {
+                if (token == _mediaTransitionToken)
+                {
+                    NormalHeaderLayer.BeginAnimation(OpacityProperty, null);
+                    NormalHeaderLayer.Opacity = 1.0;
+                }
+            };
+            NormalHeaderLayer.BeginAnimation(OpacityProperty, idleFade);
+        };
+
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
+        HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, translateX);
+        NormalHeaderLayer.BeginAnimation(OpacityProperty, fadeOut);
     }
 
     private void UpdateArtworkCache(MediaSessionSnapshot? session)
@@ -689,43 +1029,69 @@ public partial class VisorWindow : Window
 
     private void UpdateChromeForState(VisorVisualState state)
     {
-        MediaSessionSnapshot? active = _settings.EnableNowPlaying ? _mediaService?.ActiveSession : null;
-        bool hasMedia = active is not null;
-
+        MediaSessionSnapshot? liveActive = _settings.EnableNowPlaying ? _mediaService?.ActiveSession : null;
         bool isPeek = state == VisorVisualState.Peek;
         bool isExpanded = state == VisorVisualState.Expanded;
         bool showingHud = _activeHudKind != VisorHudKind.None && !isExpanded && state != VisorVisualState.Hidden;
+        bool showingDownloadPeek = showingHud && _activeHudKind == VisorHudKind.DownloadPeek;
+        bool showingTimerCompletePeek = showingHud && _activeHudKind == VisorHudKind.TimerComplete;
 
-        HeaderRow.Height = isPeek ? 48 : 34;
+        // Keep magnifier hidden in all dormant/non-expanded states and whenever Omnisearch is disabled
+        OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
 
-        if (showingHud)
+        if ((isExpanded || showingHud || state == VisorVisualState.Hidden) && _isMediaExiting)
         {
-            AccentDot.Visibility = Visibility.Collapsed;
-            CompactArtBorder.Visibility = Visibility.Collapsed;
-            HeaderPrimaryText.Visibility = Visibility.Collapsed;
-            HeaderSecondaryText.Visibility = Visibility.Collapsed;
-            CompactSourceBadge.Visibility = Visibility.Collapsed;
-            CompactWaveformPanel.Visibility = Visibility.Collapsed;
-            StatusBadge.Visibility = Visibility.Collapsed;
-            CollapseButton.Visibility = Visibility.Collapsed;
+            CancelMediaTransitionAnimation(resetVisuals: true);
+        }
+
+        MediaSessionSnapshot? active = liveActive ?? (_isMediaExiting ? _exitingMediaSnapshot : null);
+        BitmapImage? displayArtwork = liveActive is not null ? _cachedArtworkImage : _exitingMediaArtwork;
+        bool hasMedia = active is not null;
+
+        HeaderRow.Height = (showingDownloadPeek || showingTimerCompletePeek)
+            ? VisorLayoutCalculator.DownloadPeekHeight
+            : (isPeek ? 48 : 34);
+
+        if (showingDownloadPeek)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Visible;
+        }
+        else if (showingTimerCompletePeek)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Visible;
+        }
+        else if (showingHud)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Visible;
             ApplyHudBarFill();
         }
         else if (hasMedia && active is not null && !isExpanded)
         {
+            NormalHeaderLayer.Visibility = Visibility.Visible;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
 
             Brush accent = ParseBrush(active.AccentHex, "#38BDF8");
             Brush softAccent = ParseSoftBrush(active.AccentHex, 0x26);
 
-            AccentDot.Visibility = Visibility.Collapsed;
+            AccentDotsPanel.Visibility = Visibility.Collapsed;
             CompactArtBorder.Visibility = Visibility.Visible;
             CompactArtBorder.Width = isPeek ? 28 : 20;
             CompactArtBorder.Height = isPeek ? 28 : 20;
             CompactArtBorder.CornerRadius = new CornerRadius(isPeek ? 8 : 6);
-            CompactArtImage.Source = _cachedArtworkImage;
-            CompactArtFallback.Visibility = _cachedArtworkImage is null ? Visibility.Visible : Visibility.Collapsed;
+            CompactArtImage.Source = displayArtwork;
+            CompactArtFallback.Visibility = displayArtwork is null ? Visibility.Visible : Visibility.Collapsed;
             CompactArtFallback.Foreground = accent;
 
             HeaderPrimaryText.Text = active.Title;
@@ -747,9 +1113,14 @@ public partial class VisorWindow : Window
         }
         else
         {
+            NormalHeaderLayer.Visibility = Visibility.Visible;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
-            AccentDot.Visibility = Visibility.Visible;
+            AccentDotsPanel.Visibility = Visibility.Visible;
+            AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
+            SecondaryAccentDot.Visibility = Visibility.Collapsed;
             CompactArtBorder.Visibility = Visibility.Collapsed;
             CompactSourceBadge.Visibility = Visibility.Collapsed;
             CompactWaveformPanel.Visibility = Visibility.Collapsed;
@@ -757,8 +1128,12 @@ public partial class VisorWindow : Window
 
             if (isExpanded)
             {
-                HeaderPrimaryText.Text = "VisorTray";
+                HeaderPrimaryText.Text = _isOmnisearchMode ? "VisorTray · Omnisearch" : "VisorTray";
                 StatusBadge.Visibility = Visibility.Collapsed;
+                OmnisearchHeaderButton.Visibility = _settings.EnableOmnisearch ? Visibility.Visible : Visibility.Collapsed;
+                OmnisearchHeaderButton.ToolTip = _isOmnisearchMode
+                    ? "Back to tabs"
+                    : $"Omnisearch ({_settings.OmnisearchHotkey})";
                 CollapseButton.Visibility = Visibility.Visible;
             }
             else if (isPeek)
@@ -766,10 +1141,12 @@ public partial class VisorWindow : Window
                 HeaderPrimaryText.Text = "VisorTray · Click to pin";
                 StatusBadgeText.Text = _settings.ToggleHotkey;
                 StatusBadge.Visibility = Visibility.Visible;
+                OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
                 CollapseButton.Visibility = Visibility.Collapsed;
             }
             else
             {
+                OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
                 string? meetingBadge = _settings.EnableCalendar ? _calendarService?.Summary.CompactBadgeText : null;
                 bool meetingOngoing = _settings.EnableCalendar && (_calendarService?.Summary.IsHighlightOngoing ?? false);
 
@@ -810,10 +1187,18 @@ public partial class VisorWindow : Window
             }
         }
 
+        UpdatePrivacyIndicatorUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+        UpdateTimerChromeUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+        UpdateAvailableRingUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
-        FooterModeText.Text = $"{styleLabel} · {idleLabel}";
-        FooterHintText.Text = $"{_settings.ToggleHotkey} · Esc to close";
+        FooterModeText.Text = _isOmnisearchMode
+            ? "↑↓ Select · Enter Run · Tab Prefix"
+            : $"{styleLabel} · {idleLabel}";
+        FooterHintText.Text = _isOmnisearchMode
+            ? $"{_settings.OmnisearchHotkey} · Esc to close"
+            : $"{_settings.ToggleHotkey} · Esc to close";
     }
 
     private void UpdateExpandedNowPlayingUi(MediaSessionSnapshot? active, IReadOnlyList<MediaSessionSnapshot> allSessions)
@@ -941,6 +1326,215 @@ public partial class VisorWindow : Window
         DurationTimeText.Text = TimelineEstimator.FormatTimestamp(active.Duration);
     }
 
+    private void OnPrivacyActivityChanged(PrivacyActivitySnapshot snapshot)
+    {
+        _privacyActivity = snapshot;
+        UpdateChromeForState(_stateMachine.CurrentState);
+        RefreshInputActiveHighlight();
+    }
+
+    private void UpdatePrivacyIndicatorUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
+    {
+        bool show = _settings.EnableMediaPrivacyIndicators &&
+                    _privacyActivity.IsAnyActive &&
+                    !showingHud &&
+                    state is VisorVisualState.Compact or VisorVisualState.Peek or VisorVisualState.Expanded;
+
+        if (!show)
+        {
+            PrivacyIndicatorBadge.Visibility = Visibility.Collapsed;
+            SecondaryAccentDot.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        bool mic = _privacyActivity.IsMicrophoneActive;
+        bool cam = _privacyActivity.IsCameraActive;
+        bool isExpanded = state == VisorVisualState.Expanded;
+        bool isPeek = state == VisorVisualState.Peek;
+
+        // Green for camera, orange for mic — switch the left blue AccentDot directly whenever it's visible!
+        if (!showingCompactMedia)
+        {
+            if (cam && mic)
+            {
+                AccentDot.Fill = ParseBrush("#22C55E", "#22C55E");
+                SecondaryAccentDot.Fill = ParseBrush("#F97316", "#F97316");
+                SecondaryAccentDot.Visibility = Visibility.Visible;
+            }
+            else if (cam)
+            {
+                AccentDot.Fill = ParseBrush("#22C55E", "#22C55E");
+                SecondaryAccentDot.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                AccentDot.Fill = ParseBrush("#F97316", "#F97316");
+                SecondaryAccentDot.Visibility = Visibility.Collapsed;
+            }
+
+            // When idle/peek (no media), keep the header crisp: "VisorTray" + message badge ("Cam in use" / "Mic in use")
+            if (isPeek && !string.IsNullOrWhiteSpace(_privacyActivity.PrimaryAppName))
+            {
+                HeaderSecondaryText.Text = _privacyActivity.PrimaryAppName;
+                HeaderSecondaryText.Visibility = Visibility.Visible;
+            }
+
+            // In compact/peek idle mode, let the privacy status pill take the right slot cleanly
+            if (!isExpanded)
+            {
+                StatusBadge.Visibility = Visibility.Collapsed;
+            }
+
+            // Left dot already shows the color, so right pill shows clean text message only
+            MicActiveDot.Visibility = Visibility.Collapsed;
+            CamActiveDot.Visibility = Visibility.Collapsed;
+            PrivacyIndicatorText.Margin = new Thickness(0);
+            PrivacyIndicatorText.Text = isExpanded
+                ? _privacyActivity.ExpandedBadgeText
+                : _privacyActivity.CompactStatusLabel;
+            PrivacyIndicatorText.Visibility = Visibility.Visible;
+            PrivacyIndicatorBadge.Padding = new Thickness(7, 2, 7, 2);
+            PrivacyIndicatorBadge.Margin = isExpanded ? new Thickness(0, 0, 6, 0) : new Thickness(0);
+            PrivacyIndicatorBadge.Cursor = isExpanded
+                ? System.Windows.Input.Cursors.Hand
+                : System.Windows.Input.Cursors.Arrow;
+        }
+        else
+        {
+            // While Now Playing artwork replaces the left dot, show compact glowing green/orange dot(s) before waveform
+            MicActiveDot.Visibility = mic ? Visibility.Visible : Visibility.Collapsed;
+            CamActiveDot.Visibility = cam ? Visibility.Visible : Visibility.Collapsed;
+            CamActiveDot.Margin = mic && cam ? new Thickness(4, 0, 0, 0) : new Thickness(0);
+            PrivacyIndicatorText.Visibility = Visibility.Collapsed;
+            PrivacyIndicatorBadge.Padding = new Thickness(5.5, 3, 5.5, 3);
+            PrivacyIndicatorBadge.Margin = new Thickness(0, 0, 6, 0);
+            PrivacyIndicatorBadge.Cursor = System.Windows.Input.Cursors.Arrow;
+        }
+
+        if (cam && !mic)
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#22C55E", 0x26);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#22C55E", 0x5C);
+            PrivacyIndicatorText.Foreground = ParseBrush("#86EFAC", "#86EFAC");
+        }
+        else if (mic && !cam)
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#F97316", 0x26);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#F97316", 0x5C);
+            PrivacyIndicatorText.Foreground = ParseBrush("#FDBA74", "#FDBA74");
+        }
+        else
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#FFFFFF", 0x1E);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#FFFFFF", 0x38);
+            PrivacyIndicatorText.Foreground = (Brush)FindResource("VisorTextPrimaryBrush");
+        }
+
+        PrivacyIndicatorBadge.ToolTip = isExpanded
+            ? $"{_privacyActivity.CompactTooltip} · Click to switch microphone"
+            : _privacyActivity.CompactTooltip;
+        PrivacyIndicatorBadge.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateAvailableRingUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
+    {
+        bool privacyActive = _settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive;
+        bool showRing = _availableUpdate is not null &&
+                        !privacyActive &&
+                        !showingHud &&
+                        !showingCompactMedia &&
+                        state is VisorVisualState.Compact or VisorVisualState.Peek or VisorVisualState.Expanded;
+
+        if (!showRing)
+        {
+            StopUpdateRingAnimation();
+            UpdateRingPulse.Visibility = Visibility.Collapsed;
+            PrimaryDotHost.ToolTip = null;
+            return;
+        }
+
+        UpdateRingPulse.Visibility = Visibility.Visible;
+        PrimaryDotHost.ToolTip = $"VisorTray {_availableUpdate!.LatestTag} available · Click system tray to download";
+
+        if (_settings.ReduceMotion)
+        {
+            StopUpdateRingAnimation();
+            UpdateRingPulse.Opacity = 0.92;
+            UpdateRingScale.ScaleX = 1.0;
+            UpdateRingScale.ScaleY = 1.0;
+            return;
+        }
+
+        StartUpdateRingAnimation();
+    }
+
+    private void StartUpdateRingAnimation()
+    {
+        if (_isUpdateRingAnimating)
+        {
+            return;
+        }
+
+        _isUpdateRingAnimating = true;
+        var duration = new Duration(TimeSpan.FromMilliseconds(1400));
+        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+
+        var opacityAnim = new DoubleAnimation(0.38, 1.0, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = ease
+        };
+        var scaleAnim = new DoubleAnimation(0.94, 1.12, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = ease
+        };
+
+        UpdateRingPulse.BeginAnimation(OpacityProperty, opacityAnim);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+    }
+
+    private void StopUpdateRingAnimation()
+    {
+        if (!_isUpdateRingAnimating)
+        {
+            return;
+        }
+
+        _isUpdateRingAnimating = false;
+        UpdateRingPulse.BeginAnimation(OpacityProperty, null);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        UpdateRingPulse.Opacity = 1.0;
+        UpdateRingScale.ScaleX = 1.0;
+        UpdateRingScale.ScaleY = 1.0;
+    }
+
+    private void RefreshInputActiveHighlight()
+    {
+        bool micActive = _settings.EnableMediaPrivacyIndicators && _privacyActivity.IsMicrophoneActive;
+        InputDeviceLiveDot.Visibility = micActive ? Visibility.Visible : Visibility.Collapsed;
+        InputDeviceButton.BorderBrush = micActive
+            ? ParseSoftBrush("#F97316", 0x66)
+            : System.Windows.Media.Brushes.Transparent;
+        InputDeviceButton.BorderThickness = micActive ? new Thickness(1) : new Thickness(0);
+    }
+
+    private void PrivacyIndicatorBadge_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_stateMachine.IsPinnedExpanded)
+        {
+            return;
+        }
+
+        SelectTab(0);
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Input);
+        e.Handled = true;
+    }
+
     private void RefreshAudioUi()
     {
         if (_audioService is null)
@@ -950,13 +1544,34 @@ public partial class VisorWindow : Window
 
         ApplyVolumeSnapshotToExpandedControls(_audioService.GetMasterVolume());
 
-        var devices = _audioService.GetOutputDevices();
-        var current = devices.FirstOrDefault(d => d.IsDefault) ?? devices.FirstOrDefault();
-        OutputDeviceButtonText.Text = current?.Name ?? "No Audio Output";
+        var outputDevices = _audioService.GetOutputDevices();
+        var currentOutput = outputDevices.FirstOrDefault(d => d.IsDefault) ?? outputDevices.FirstOrDefault();
+        OutputDeviceButtonText.Text = currentOutput?.Name ?? "No Output";
+        OutputDeviceButton.ToolTip = currentOutput is not null
+            ? $"Output: {currentOutput.Name} (click to switch)"
+            : "Switch Audio Output Device";
+
+        var inputDevices = _audioService.GetInputDevices();
+        var currentInput = inputDevices.FirstOrDefault(d => d.IsDefault) ?? inputDevices.FirstOrDefault();
+        InputDeviceButtonText.Text = currentInput?.Name ?? "No Input";
+        InputDeviceButton.ToolTip = currentInput is not null
+            ? $"Input: {currentInput.Name} (click to switch)"
+            : "Switch Audio Input (Microphone)";
+
+        _deviceMonitorService?.ObserveAudioEndpoints(outputDevices, inputDevices);
+
+        RefreshInputActiveHighlight();
 
         if (OutputDeviceOverlay.Visibility == Visibility.Visible)
         {
-            PopulateOutputDeviceList(devices);
+            if (_audioOverlayMode == AudioDeviceOverlayMode.Input)
+            {
+                PopulateInputDeviceList(inputDevices);
+            }
+            else
+            {
+                PopulateOutputDeviceList(outputDevices);
+            }
         }
     }
 
@@ -994,10 +1609,13 @@ public partial class VisorWindow : Window
         bool wasAlreadyVolumeHud = _activeHudKind == VisorHudKind.Volume;
         _activeHudKind = VisorHudKind.Volume;
         _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
 
         HudGlyphText.Text = snapshot.Glyph;
         HudTitleText.Text = "Volume";
+        HudTitleText.MaxWidth = 165;
         HudBarTrack.Visibility = Visibility.Visible;
+        HudValueText.Visibility = Visibility.Visible;
         HudActionButton.Visibility = Visibility.Collapsed;
         HudValueText.Text = snapshot.Label;
         HudBarFill.Background = snapshot.IsMuted
@@ -1019,6 +1637,7 @@ public partial class VisorWindow : Window
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 
+        UpdateTargetAndAnimate();
         UpdateChromeForState(_stateMachine.CurrentState);
         if (!_hudFillSpring.IsSettled && !_settings.ReduceMotion)
         {
@@ -1061,7 +1680,9 @@ public partial class VisorWindow : Window
 
         HudGlyphText.Text = peek.Glyph;
         HudTitleText.Text = peek.Title;
+        HudTitleText.MaxWidth = 165;
         HudBarTrack.Visibility = Visibility.Visible;
+        HudValueText.Visibility = Visibility.Visible;
         HudActionButton.Visibility = Visibility.Collapsed;
         HudValueText.Text = $"{peek.BatteryPercent}%";
         HudBarFill.Background = ParseBrush(peek.AccentHex, "#22C55E");
@@ -1072,12 +1693,205 @@ public partial class VisorWindow : Window
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 
+        UpdateTargetAndAnimate();
         UpdateChromeForState(_stateMachine.CurrentState);
         ApplyHudBarFill();
         SyncMediaTimers();
     }
 
+    private void ShowDeviceConnectedHud(DeviceConnectedNotification notification)
+    {
+        if (!_settings.EnableDeviceConnectedPeek ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        // Don't interrupt an active Download Peek while user is deciding what to do with a downloaded file
+        if (_activeHudKind == VisorHudKind.DownloadPeek)
+        {
+            return;
+        }
+
+        _activeHudKind = VisorHudKind.DeviceConnected;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+
+        HudGlyphText.Text = notification.Glyph;
+        HudTitleText.Text = notification.DisplayMessage;
+        HudTitleText.MaxWidth = 285;
+        HudBarTrack.Visibility = Visibility.Collapsed;
+        HudValueText.Visibility = Visibility.Collapsed;
+        HudActionButton.Visibility = Visibility.Collapsed;
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2400);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private void ShowDownloadPeekHud(CompletedDownloadInfo download)
+    {
+        if (!_settings.EnableDownloadsWatcher ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        _activeHudKind = VisorHudKind.DownloadPeek;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = download;
+
+        DownloadPeekFileNameText.Text = download.FileName;
+        DownloadPeekMetaText.Text = $"Downloaded · {LocalFileShelfStore.FormatFileSize(download.SizeBytes)}";
+        DownloadAddToShelfButton.Content = "Add to Shelf";
+        DownloadAddToShelfButton.IsEnabled = true;
+        DownloadCopyButton.Content = "Copy";
+        DownloadCopyButton.IsEnabled = true;
+        DownloadOpenButton.IsEnabled = true;
+
+        ImageSource? icon = ShellThumbnailService.LoadThumbnailOrIcon(download.FilePath);
+        DownloadPeekIconImage.Source = icon;
+        DownloadPeekIconFallback.Visibility = icon is null ? Visibility.Visible : Visibility.Collapsed;
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(4200);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private async void DownloadAddToShelfButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        CompletedDownloadInfo? download = _activeDownloadPeek;
+        if (download is null || !File.Exists(download.FilePath))
+        {
+            DismissActiveHudPeek();
+            return;
+        }
+
+        DownloadAddToShelfButton.IsEnabled = false;
+        DownloadAddToShelfButton.Content = "Adding…";
+
+        try
+        {
+            await _shelfStore.StageFileAsync(download.FilePath);
+            await RefreshShelfAsync();
+
+            DownloadAddToShelfButton.Content = "✓ Shelved";
+            DownloadPeekMetaText.Text = "Added to File Shelf";
+            ScheduleQuickHudDismiss(900);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Downloads.AddToShelf", ex);
+            DownloadPeekMetaText.Text = "Could not add file";
+            ScheduleQuickHudDismiss(1400);
+        }
+    }
+
+    private void DownloadCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        CompletedDownloadInfo? download = _activeDownloadPeek;
+        if (download is null || !File.Exists(download.FilePath))
+        {
+            DismissActiveHudPeek();
+            return;
+        }
+
+        try
+        {
+            var files = new StringCollection { download.FilePath };
+            System.Windows.Clipboard.SetFileDropList(files);
+            DownloadCopyButton.Content = "✓ Copied";
+            DownloadCopyButton.IsEnabled = false;
+            DownloadPeekMetaText.Text = "Copied file — press Ctrl+V to paste";
+            ScheduleQuickHudDismiss(900);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Downloads.Copy", ex);
+            DownloadPeekMetaText.Text = "Could not copy file";
+            ScheduleQuickHudDismiss(1400);
+        }
+    }
+
+    private void DownloadOpenButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        CompletedDownloadInfo? download = _activeDownloadPeek;
+        DismissActiveHudPeek();
+
+        if (download is null || !File.Exists(download.FilePath))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = download.FilePath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Downloads.Open", ex);
+        }
+    }
+
+    private void ScheduleQuickHudDismiss(int delayMs)
+    {
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(delayMs);
+        _transientPeekTimer.Start();
+    }
+
+    private void DismissActiveHudPeek()
+    {
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+        _stateMachine.SetTransientPeek(false);
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
     private void PopulateOutputDeviceList(IReadOnlyList<AudioOutputDeviceInfo> devices)
+    {
+        PopulateAudioDeviceList(
+            devices.Select(d => (d.Id, d.Name, d.IsDefault)).ToList(),
+            emptyMessage: "No active audio output devices detected.",
+            accentHex: "#38BDF8",
+            onSelect: targetId => _audioService?.SetDefaultOutputDevice(targetId));
+    }
+
+    private void PopulateInputDeviceList(IReadOnlyList<AudioInputDeviceInfo> devices)
+    {
+        PopulateAudioDeviceList(
+            devices.Select(d => (d.Id, d.Name, d.IsDefault)).ToList(),
+            emptyMessage: "No active microphone / input devices detected.",
+            accentHex: "#F97316",
+            onSelect: targetId => _audioService?.SetDefaultInputDevice(targetId));
+    }
+
+    private void PopulateAudioDeviceList(
+        IReadOnlyList<(string Id, string Name, bool IsDefault)> devices,
+        string emptyMessage,
+        string accentHex,
+        Action<string> onSelect)
     {
         OutputDeviceListPanel.Children.Clear();
 
@@ -1085,7 +1899,7 @@ public partial class VisorWindow : Window
         {
             OutputDeviceListPanel.Children.Add(new TextBlock
             {
-                Text = "No active audio output devices detected.",
+                Text = emptyMessage,
                 Foreground = (Brush)FindResource("VisorTextMutedBrush"),
                 FontSize = 11.5,
                 Margin = new Thickness(4, 6, 4, 6)
@@ -1093,7 +1907,7 @@ public partial class VisorWindow : Window
             return;
         }
 
-        Brush accent = (Brush)FindResource("VisorAccentBrush");
+        Brush accent = ParseBrush(accentHex, "#38BDF8");
         foreach (var device in devices)
         {
             var btn = new Button
@@ -1102,7 +1916,7 @@ public partial class VisorWindow : Window
                 HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
                 Margin = new Thickness(0, 0, 0, 3),
                 Padding = new Thickness(10, 6, 10, 6),
-                Background = device.IsDefault ? ParseSoftBrush("#38BDF8", 0x22) : System.Windows.Media.Brushes.Transparent,
+                Background = device.IsDefault ? ParseSoftBrush(accentHex, 0x22) : System.Windows.Media.Brushes.Transparent,
                 Foreground = device.IsDefault ? accent : (Brush)FindResource("VisorTextSecondaryBrush")
             };
 
@@ -1134,13 +1948,58 @@ public partial class VisorWindow : Window
             string targetId = device.Id;
             btn.Click += (_, _) =>
             {
-                _audioService?.SetDefaultOutputDevice(targetId);
-                OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+                onSelect(targetId);
+                CloseAudioDeviceOverlay();
                 RefreshAudioUi();
             };
 
             OutputDeviceListPanel.Children.Add(btn);
         }
+    }
+
+    private void OpenAudioDeviceOverlay(AudioDeviceOverlayMode mode)
+    {
+        if (_audioService is null || mode == AudioDeviceOverlayMode.None)
+        {
+            return;
+        }
+
+        _audioOverlayMode = mode;
+        UpdateAudioOverlayTabStyles();
+
+        if (mode == AudioDeviceOverlayMode.Input)
+        {
+            PopulateInputDeviceList(_audioService.GetInputDevices());
+        }
+        else
+        {
+            PopulateOutputDeviceList(_audioService.GetOutputDevices());
+        }
+
+        OutputDeviceOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseAudioDeviceOverlay()
+    {
+        _audioOverlayMode = AudioDeviceOverlayMode.None;
+        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateAudioOverlayTabStyles()
+    {
+        bool isOutput = _audioOverlayMode == AudioDeviceOverlayMode.Output;
+        Brush outputAccent = ParseBrush("#38BDF8", "#38BDF8");
+        Brush inputAccent = ParseBrush("#F97316", "#F97316");
+        Brush inactiveBg = ParseSoftBrush("#FFFFFF", 0x10);
+        Brush inactiveFg = (Brush)FindResource("VisorTextSecondaryBrush");
+
+        AudioOverlayOutputTab.Background = isOutput ? ParseSoftBrush("#38BDF8", 0x2E) : inactiveBg;
+        AudioOverlayOutputTab.Foreground = isOutput ? outputAccent : inactiveFg;
+        AudioOverlayOutputTab.FontWeight = isOutput ? FontWeights.SemiBold : FontWeights.Normal;
+
+        AudioOverlayInputTab.Background = !isOutput ? ParseSoftBrush("#F97316", 0x2E) : inactiveBg;
+        AudioOverlayInputTab.Foreground = !isOutput ? inputAccent : inactiveFg;
+        AudioOverlayInputTab.FontWeight = !isOutput ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
     private void SyncMediaTimers()
@@ -1282,12 +2141,15 @@ public partial class VisorWindow : Window
     {
         if (msg == NativeMethods.WmMouseActivate)
         {
-            // Allow activation ONLY when the user clicks directly into the Clipboard search box to type
+            // Allow activation when interacting with Omnisearch or typing into the Clipboard search box
             if (_stateMachine.IsPinnedExpanded &&
-                _activeTabIndex == 2 &&
-                IsCursorOverElement(ClipboardSearchBox))
+                (_isOmnisearchMode || (_activeTabIndex == 2 && IsCursorOverElement(ClipboardSearchBox))))
             {
-                CaptureExternalForegroundWindow();
+                if (!_isOmnisearchMode)
+                {
+                    CaptureExternalForegroundWindow();
+                }
+
                 handled = true;
                 return (nint)NativeMethods.MaActivate;
             }
@@ -1399,11 +2261,19 @@ public partial class VisorWindow : Window
 
     private void PillSurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        // Keep interactive Download / Timer Complete peeks from accidentally expanding the visor on stray clicks
+        if (_activeHudKind is VisorHudKind.DownloadPeek or VisorHudKind.TimerComplete)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (!_stateMachine.IsPinnedExpanded)
         {
             _hoverMonitorTimer.Stop();
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
+            _activeDownloadPeek = null;
             _stateMachine.PinExpanded();
             e.Handled = true;
         }
@@ -1419,6 +2289,7 @@ public partial class VisorWindow : Window
         // When expanded and viewing scrollable lists, let the ScrollViewer handle the wheel
         if (_stateMachine.IsPinnedExpanded &&
             (OutputDeviceOverlay.Visibility == Visibility.Visible ||
+             (_isOmnisearchMode && OmnisearchResultsScroller.IsMouseOver) ||
              (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver) ||
              (_activeTabIndex == 2 && ClipboardItemsScroller.IsMouseOver) ||
              (_activeTabIndex == 3 && CalendarItemsScroller.IsMouseOver)))
@@ -1514,22 +2385,35 @@ public partial class VisorWindow : Window
 
     private void OutputDeviceButton_Click(object sender, RoutedEventArgs e)
     {
-        if (OutputDeviceOverlay.Visibility == Visibility.Visible)
+        if (OutputDeviceOverlay.Visibility == Visibility.Visible && _audioOverlayMode == AudioDeviceOverlayMode.Output)
         {
-            OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+            CloseAudioDeviceOverlay();
             return;
         }
 
-        if (_audioService is not null)
-        {
-            PopulateOutputDeviceList(_audioService.GetOutputDevices());
-            OutputDeviceOverlay.Visibility = Visibility.Visible;
-        }
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Output);
     }
+
+    private void InputDeviceButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OutputDeviceOverlay.Visibility == Visibility.Visible && _audioOverlayMode == AudioDeviceOverlayMode.Input)
+        {
+            CloseAudioDeviceOverlay();
+            return;
+        }
+
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Input);
+    }
+
+    private void AudioOverlayOutputTab_Click(object sender, RoutedEventArgs e) =>
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Output);
+
+    private void AudioOverlayInputTab_Click(object sender, RoutedEventArgs e) =>
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Input);
 
     private void CloseOutputOverlayButton_Click(object sender, RoutedEventArgs e)
     {
-        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+        CloseAudioDeviceOverlay();
     }
 
     // -------------------------------------------------------------------------
@@ -2480,13 +3364,16 @@ public partial class VisorWindow : Window
 
         _activeHudKind = VisorHudKind.MeetingAlert;
         _activeHudActionUrl = meeting.JoinUrl;
+        _activeDownloadPeek = null;
 
         TimeSpan until = meeting.StartLocal - DateTimeOffset.Now;
         string countdown = CalendarScheduleEvaluator.FormatCountdownShort(until);
 
         HudGlyphText.Text = "📅";
         HudTitleText.Text = meeting.Subject;
+        HudTitleText.MaxWidth = 165;
         HudBarTrack.Visibility = Visibility.Collapsed;
+        HudValueText.Visibility = Visibility.Visible;
         HudValueText.Text = until <= TimeSpan.Zero ? "Now" : $"in {countdown}";
 
         if (meeting.JoinUrl is not null)
@@ -2507,6 +3394,7 @@ public partial class VisorWindow : Window
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 
+        UpdateTargetAndAnimate();
         UpdateChromeForState(_stateMachine.CurrentState);
         SyncMediaTimers();
     }
@@ -2764,10 +3652,736 @@ public partial class VisorWindow : Window
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Stage 8C: Visor Omnisearch & Quick Actions Command Bar
+    // -------------------------------------------------------------------------
+
+    private void SetOmnisearchMode(bool active)
+    {
+        bool changed = _isOmnisearchMode != active;
+        _isOmnisearchMode = active;
+
+        if (_hwnd != 0)
+        {
+            // Temporarily allow keyboard focus ONLY while Omnisearch is active; restore WS_EX_NOACTIVATE immediately on exit
+            NativeMethods.SetVisorNoActivate(_hwnd, noActivate: !active);
+        }
+
+        ModuleTabBarBorder.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        ModuleTabContentGrid.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
+        OmnisearchOverlayPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        ActiveTimerBanner.Visibility = !active && _timerManager.HasAnyTimers ? Visibility.Visible : Visibility.Collapsed;
+
+        if (changed)
+        {
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void FocusOmnisearchInput()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!_isOmnisearchMode || !_stateMachine.IsPinnedExpanded)
+            {
+                return;
+            }
+
+            if (_hwnd != 0)
+            {
+                NativeMethods.SetVisorNoActivate(_hwnd, noActivate: false);
+                NativeMethods.SetForegroundWindow(_hwnd);
+            }
+
+            Activate();
+            OmnisearchBox.Focus();
+            Keyboard.Focus(OmnisearchBox);
+            OmnisearchBox.CaretIndex = OmnisearchBox.Text.Length;
+        });
+    }
+
+    private async Task EnsureAppsIndexedAndRefreshAsync(bool forceRefresh = false)
+    {
+        await _appIndexer.EnsureIndexedAsync(forceRefresh);
+        if (_isOmnisearchMode)
+        {
+            await Dispatcher.InvokeAsync(RefreshOmnisearchResults);
+        }
+    }
+
+    private void OmnisearchHeaderButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isOmnisearchMode)
+        {
+            SetOmnisearchMode(false);
+            return;
+        }
+
+        OpenOmnisearch();
+    }
+
+    private void OmnisearchBackToTabsButton_Click(object sender, RoutedEventArgs e)
+    {
+        SetOmnisearchMode(false);
+    }
+
+    private void OmnisearchClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        OmnisearchBox.Text = string.Empty;
+        OmnisearchBox.Focus();
+    }
+
+    private void OmnisearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        bool hasText = !string.IsNullOrEmpty(OmnisearchBox.Text);
+        OmnisearchPlaceholder.Visibility = hasText ? Visibility.Collapsed : Visibility.Visible;
+        OmnisearchClearButton.Visibility = hasText ? Visibility.Visible : Visibility.Collapsed;
+        _omnisearchSelectedIndex = 0;
+        RefreshOmnisearchResults();
+    }
+
+    private void OmnisearchBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape)
+        {
+            Collapse();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Down)
+        {
+            if (_omnisearchResults.Count > 0)
+            {
+                _omnisearchSelectedIndex = (_omnisearchSelectedIndex + 1) % _omnisearchResults.Count;
+                RenderOmnisearchResults();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Up)
+        {
+            if (_omnisearchResults.Count > 0)
+            {
+                _omnisearchSelectedIndex = (_omnisearchSelectedIndex - 1 + _omnisearchResults.Count) % _omnisearchResults.Count;
+                RenderOmnisearchResults();
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Tab)
+        {
+            if (_omnisearchResults.Count > 0 && _omnisearchSelectedIndex < _omnisearchResults.Count)
+            {
+                OmnisearchResult selected = _omnisearchResults[_omnisearchSelectedIndex];
+                if (selected.ActionType == OmnisearchActionType.FillQueryPrefix)
+                {
+                    OmnisearchBox.Text = selected.Payload;
+                    OmnisearchBox.CaretIndex = OmnisearchBox.Text.Length;
+                    e.Handled = true;
+                }
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (_omnisearchResults.Count > 0 && _omnisearchSelectedIndex < _omnisearchResults.Count)
+            {
+                ExecuteOmnisearchResult(_omnisearchResults[_omnisearchSelectedIndex]);
+            }
+
+            e.Handled = true;
+        }
+    }
+
+    private void RefreshOmnisearchResults()
+    {
+        var ctx = new OmnisearchContext(
+            RawQuery: OmnisearchBox.Text ?? string.Empty,
+            SearchEngine: _settings.SearchEngine,
+            Apps: _appIndexer.CachedApps,
+            ClipboardEntries: _clipboardEntries,
+            PrivacyMode: _settings.PrivacyMode,
+            ActiveTimers: _timerManager.GetSnapshots(DateTimeOffset.UtcNow));
+
+        _omnisearchResults = _omnisearchEngine.Search(ctx, maxResults: 8);
+        if (_omnisearchSelectedIndex >= _omnisearchResults.Count)
+        {
+            _omnisearchSelectedIndex = 0;
+        }
+
+        RenderOmnisearchResults();
+    }
+
+    private void RenderOmnisearchResults()
+    {
+        OmnisearchResultsPanel.Children.Clear();
+
+        if (_omnisearchResults.Count == 0)
+        {
+            OmnisearchResultsScroller.Visibility = Visibility.Collapsed;
+            OmnisearchEmptyState.Visibility = Visibility.Visible;
+            return;
+        }
+
+        OmnisearchEmptyState.Visibility = Visibility.Collapsed;
+        OmnisearchResultsScroller.Visibility = Visibility.Visible;
+
+        Brush selectedBg = ParseSoftBrush("#38BDF8", 0x28);
+        Brush selectedBorder = ParseSoftBrush("#38BDF8", 0x55);
+        Brush normalBg = System.Windows.Media.Brushes.Transparent;
+        Brush textPrimary = (Brush)FindResource("VisorTextPrimaryBrush");
+        Brush textMuted = (Brush)FindResource("VisorTextMutedBrush");
+        Brush accentBrush = (Brush)FindResource("VisorAccentBrush");
+
+        FrameworkElement? selectedElement = null;
+
+        for (int i = 0; i < _omnisearchResults.Count; i++)
+        {
+            OmnisearchResult item = _omnisearchResults[i];
+            bool isSelected = i == _omnisearchSelectedIndex;
+            int capturedIndex = i;
+
+            var rowBorder = new Border
+            {
+                Background = isSelected ? selectedBg : normalBg,
+                BorderBrush = isSelected ? selectedBorder : System.Windows.Media.Brushes.Transparent,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(8, 5, 8, 5),
+                Margin = new Thickness(0, 0, 0, 3),
+                Cursor = System.Windows.Input.Cursors.Hand
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            // Left icon box (real Windows shell icon for .lnk apps, crisp white symbol otherwise)
+            var iconBox = new Border
+            {
+                Width = 24,
+                Height = 24,
+                CornerRadius = new CornerRadius(6),
+                Background = ParseSoftBrush("#FFFFFF", 0x10),
+                Margin = new Thickness(0, 0, 9, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                ClipToBounds = true
+            };
+
+            ImageSource? appIcon = GetCachedOmnisearchIcon(item.IconPath);
+            if (appIcon is not null)
+            {
+                iconBox.Child = new Image
+                {
+                    Source = appIcon,
+                    Width = 18,
+                    Height = 18,
+                    Stretch = Stretch.Uniform,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+            else
+            {
+                iconBox.Child = new TextBlock
+                {
+                    Text = item.Glyph,
+                    FontFamily = new System.Windows.Media.FontFamily("Segoe UI Symbol, Segoe UI Emoji, Segoe UI"),
+                    FontSize = 12,
+                    Foreground = item.Kind == OmnisearchResultKind.Calculator
+                        ? ParseBrush("#4ADE80", "#4ADE80")
+                        : textPrimary,
+                    HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+            }
+
+            Grid.SetColumn(iconBox, 0);
+            grid.Children.Add(iconBox);
+
+            // Center title + subtitle
+            var textStack = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 8, 0)
+            };
+            textStack.Children.Add(new TextBlock
+            {
+                Text = item.Title,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+                FontSize = 11.5,
+                FontWeight = isSelected ? FontWeights.SemiBold : FontWeights.Medium,
+                Foreground = item.Kind == OmnisearchResultKind.Calculator
+                    ? ParseBrush("#86EFAC", "#86EFAC")
+                    : textPrimary,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            textStack.Children.Add(new TextBlock
+            {
+                Text = item.Subtitle,
+                FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+                FontSize = 9.5,
+                Foreground = textMuted,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+            Grid.SetColumn(textStack, 1);
+            grid.Children.Add(textStack);
+
+            // Right category badge + Enter hint on selected row
+            var rightStack = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var badge = new Border
+            {
+                Background = isSelected ? ParseSoftBrush("#38BDF8", 0x33) : ParseSoftBrush("#FFFFFF", 0x12),
+                CornerRadius = new CornerRadius(5),
+                Padding = new Thickness(6, 1.5, 6, 1.5),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            badge.Child = new TextBlock
+            {
+                Text = item.BadgeText,
+                FontFamily = new System.Windows.Media.FontFamily("Consolas, Segoe UI"),
+                FontSize = 9,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = isSelected ? accentBrush : textMuted
+            };
+            rightStack.Children.Add(badge);
+
+            if (isSelected)
+            {
+                rightStack.Children.Add(new TextBlock
+                {
+                    Text = "↵",
+                    FontSize = 11,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = accentBrush,
+                    Margin = new Thickness(6, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+
+            Grid.SetColumn(rightStack, 2);
+            grid.Children.Add(rightStack);
+
+            rowBorder.Child = grid;
+
+            rowBorder.MouseEnter += (_, _) =>
+            {
+                if (_omnisearchSelectedIndex != capturedIndex)
+                {
+                    _omnisearchSelectedIndex = capturedIndex;
+                    RenderOmnisearchResults();
+                }
+            };
+
+            rowBorder.MouseLeftButtonDown += (_, args) =>
+            {
+                args.Handled = true;
+                ExecuteOmnisearchResult(item);
+            };
+
+            OmnisearchResultsPanel.Children.Add(rowBorder);
+            if (isSelected)
+            {
+                selectedElement = rowBorder;
+            }
+        }
+
+        selectedElement?.BringIntoView();
+    }
+
+    private ImageSource? GetCachedOmnisearchIcon(string? iconPath)
+    {
+        if (string.IsNullOrWhiteSpace(iconPath))
+        {
+            return null;
+        }
+
+        if (_omnisearchIconCache.TryGetValue(iconPath, out ImageSource? cached))
+        {
+            return cached;
+        }
+
+        ImageSource? loaded = ShellThumbnailService.LoadThumbnailOrIcon(iconPath);
+        if (_omnisearchIconCache.Count > 120)
+        {
+            _omnisearchIconCache.Clear();
+        }
+
+        _omnisearchIconCache[iconPath] = loaded;
+        return loaded;
+    }
+
+    private void ExecuteOmnisearchResult(OmnisearchResult result)
+    {
+        switch (result.ActionType)
+        {
+            case OmnisearchActionType.FillQueryPrefix:
+                OmnisearchBox.Text = result.Payload;
+                OmnisearchBox.CaretIndex = OmnisearchBox.Text.Length;
+                OmnisearchBox.Focus();
+                return;
+
+            case OmnisearchActionType.LaunchApp:
+                Collapse();
+                WindowsAppIndexerService.Launch(result.Payload, result.IsAppUserModelId);
+                return;
+
+            case OmnisearchActionType.OpenUrl:
+                Collapse();
+                try
+                {
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = result.Payload,
+                        UseShellExecute = true
+                    });
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Log("Omnisearch.OpenUrl", ex);
+                }
+                return;
+
+            case OmnisearchActionType.CopyText:
+                try
+                {
+                    System.Windows.Clipboard.SetText(result.Payload);
+                }
+                catch (Exception ex)
+                {
+                    CrashLogger.Log("Omnisearch.CopyText", ex);
+                }
+                Collapse();
+                return;
+
+            case OmnisearchActionType.CopyClipboardEntry:
+                ClipboardEntry? entry = _clipboardEntries.FirstOrDefault(e =>
+                    string.Equals(e.Id, result.Payload, StringComparison.OrdinalIgnoreCase));
+                if (entry is not null)
+                {
+                    _clipboardService?.CopyEntryToClipboard(entry);
+                }
+                Collapse();
+                return;
+
+            case OmnisearchActionType.RunSystemCommand:
+                ExecuteOmnisearchSystemCommand(result.Payload);
+                return;
+
+            case OmnisearchActionType.StartTimer:
+                StartTimerFromOmnisearchPayload(result.Payload);
+                Collapse();
+                return;
+
+            case OmnisearchActionType.ToggleTimerPause:
+                _timerManager.TogglePause(result.Payload, DateTimeOffset.UtcNow);
+                SyncVisorTimerLoop();
+                UpdateChromeForState(_stateMachine.CurrentState);
+                RefreshOmnisearchResults();
+                return;
+
+            case OmnisearchActionType.CancelTimer:
+                _timerManager.Cancel(result.Payload);
+                SyncVisorTimerLoop();
+                UpdateChromeForState(_stateMachine.CurrentState);
+                RefreshOmnisearchResults();
+                return;
+
+            case OmnisearchActionType.CancelAllTimers:
+                _timerManager.CancelAll();
+                SyncVisorTimerLoop();
+                UpdateChromeForState(_stateMachine.CurrentState);
+                Collapse();
+                return;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Stage 8D: Live Visor Timers & Countdowns
+    // -------------------------------------------------------------------------
+
+    private void StartTimerFromOmnisearchPayload(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return;
+        }
+
+        string[] parts = payload.Split('|', 2);
+        if (!long.TryParse(parts[0], out long seconds) || seconds <= 0)
+        {
+            return;
+        }
+
+        string label = parts.Length > 1 ? parts[1] : "Timer";
+        _timerManager.StartTimer(TimeSpan.FromSeconds(seconds), label, DateTimeOffset.UtcNow);
+        SyncVisorTimerLoop();
+        UpdateChromeForState(_stateMachine.CurrentState);
+    }
+
+    private void SyncVisorTimerLoop()
+    {
+        if (_timerManager.HasRunningTimers)
+        {
+            if (!_visorTimerTick.IsEnabled)
+            {
+                _visorTimerTick.Start();
+            }
+        }
+        else if (_visorTimerTick.IsEnabled)
+        {
+            _visorTimerTick.Stop();
+        }
+    }
+
+    private void OnVisorTimerTick(object? sender, EventArgs e)
+    {
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        IReadOnlyList<VisorTimerSnapshot> completed = _timerManager.Tick(nowUtc);
+        SyncVisorTimerLoop();
+
+        if (completed.Count > 0)
+        {
+            ShowTimerCompletePeek(completed[0]);
+            return;
+        }
+
+        UpdateTimerChromeUi(
+            _stateMachine.CurrentState,
+            _activeHudKind != VisorHudKind.None && !_stateMachine.IsPinnedExpanded && _stateMachine.CurrentState != VisorVisualState.Hidden,
+            _settings.EnableNowPlaying && (_mediaService?.ActiveSession is not null) && !_stateMachine.IsPinnedExpanded);
+    }
+
+    private void UpdateTimerChromeUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
+    {
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        IReadOnlyList<VisorTimerSnapshot> allTimers = _timerManager.GetSnapshots(nowUtc);
+        VisorTimerSnapshot? primary = allTimers.Count > 0 ? allTimers[0] : null;
+
+        // 1. Expanded Active Timer Banner
+        if (primary is not null && state == VisorVisualState.Expanded && !_isOmnisearchMode)
+        {
+            ActiveTimerCountdownText.Text = VisorTimerManager.FormatCountdown(primary.Remaining);
+            ActiveTimerLabelText.Text = allTimers.Count > 1
+                ? $"{primary.Label} (+{allTimers.Count - 1})"
+                : primary.Label;
+            ActiveTimerPauseButton.Content = primary.IsPaused ? "▶" : "⏸";
+            ActiveTimerBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ActiveTimerBanner.Visibility = Visibility.Collapsed;
+        }
+
+        // 2. Compact / Peek Pill Countdown Chip
+        bool showPillChip = primary is not null &&
+                            !showingHud &&
+                            state is VisorVisualState.Compact or VisorVisualState.Peek;
+
+        if (!showPillChip || primary is null)
+        {
+            TimerPillChip.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        string countdown = VisorTimerManager.FormatCountdown(primary.Remaining);
+        bool urgent = !primary.IsPaused && primary.Remaining <= TimeSpan.FromSeconds(60);
+
+        TimerPillChipText.Text = primary.IsPaused ? $"⏸ {countdown}" : $"⏱ {countdown}";
+        TimerPillChip.Background = urgent
+            ? ParseSoftBrush("#F59E0B", 0x28)
+            : ParseSoftBrush("#38BDF8", 0x24);
+        TimerPillChip.BorderBrush = urgent
+            ? ParseSoftBrush("#F59E0B", 0x58)
+            : ParseSoftBrush("#38BDF8", 0x48);
+        TimerPillChipText.Foreground = urgent
+            ? ParseBrush("#FBBF24", "#FBBF24")
+            : (Brush)FindResource("VisorAccentBrush");
+        TimerPillChip.Margin = showingCompactMedia ? new Thickness(0, 0, 6, 0) : new Thickness(0);
+        TimerPillChip.ToolTip = primary.IsPaused
+            ? $"{primary.Label} paused ({countdown} left)"
+            : $"{primary.Label} · {countdown} remaining";
+        TimerPillChip.Visibility = Visibility.Visible;
+
+        // When idle without media or active privacy indicator, show the timer's label cleanly in the pill
+        if (!showingCompactMedia &&
+            !(_settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive))
+        {
+            StatusBadge.Visibility = Visibility.Collapsed;
+            if (state == VisorVisualState.Compact && !primary.IsDefaultLabel)
+            {
+                HeaderPrimaryText.Text = primary.Label;
+            }
+        }
+    }
+
+    private void ShowTimerCompletePeek(VisorTimerSnapshot completed)
+    {
+        _completedTimerPeek = completed;
+
+        // Play subtle native Windows chime unless system audio is muted
+        bool isMuted = _audioService?.GetMasterVolume().IsMuted ?? false;
+        if (!isMuted)
+        {
+            try { System.Media.SystemSounds.Asterisk.Play(); } catch { /* ignore */ }
+        }
+
+        if (_stateMachine.CurrentState == VisorVisualState.Hidden)
+        {
+            UpdateChromeForState(_stateMachine.CurrentState);
+            return;
+        }
+
+        if (_stateMachine.IsPinnedExpanded)
+        {
+            Collapse();
+        }
+
+        _activeHudKind = VisorHudKind.TimerComplete;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+
+        TimerCompleteTitleText.Text = completed.IsDefaultLabel
+            ? "Timer complete"
+            : $"{completed.Label} complete";
+        TimerCompleteSubtitleText.Text = $"{VisorTimerManager.FormatDurationShort(completed.OriginalDuration)} countdown finished";
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(10000);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private void TimerAddFiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        string label = _completedTimerPeek?.Label ?? "Timer";
+        _completedTimerPeek = null;
+        _timerManager.StartTimer(TimeSpan.FromMinutes(5), label, DateTimeOffset.UtcNow);
+        SyncVisorTimerLoop();
+        DismissActiveHudPeek();
+    }
+
+    private void TimerDismissButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        _completedTimerPeek = null;
+        DismissActiveHudPeek();
+    }
+
+    private void ActiveTimerPauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is not null)
+        {
+            _timerManager.TogglePause(primary.Id, DateTimeOffset.UtcNow);
+            SyncVisorTimerLoop();
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void ActiveTimerPlusFiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is not null)
+        {
+            _timerManager.AddTime(primary.Id, TimeSpan.FromMinutes(5), DateTimeOffset.UtcNow);
+            SyncVisorTimerLoop();
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void ActiveTimerCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is not null)
+        {
+            _timerManager.Cancel(primary.Id);
+            SyncVisorTimerLoop();
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void ExecuteOmnisearchSystemCommand(string commandKey)
+    {
+        switch (commandKey)
+        {
+            case "mute":
+                _audioService?.ToggleMute(fromExpandedSlider: false);
+                RefreshAudioUi();
+                Collapse();
+                break;
+
+            case "lock":
+                Collapse();
+                try { NativeMethods.LockWorkStation(); } catch { /* ignore */ }
+                break;
+
+            case "settings":
+                Collapse();
+                OpenSettingsRequested?.Invoke();
+                break;
+
+            case "guide":
+                Collapse();
+                OpenUserGuideRequested?.Invoke();
+                break;
+
+            case "privacy":
+                MutateSettingsRequested?.Invoke(s => s.PrivacyMode = !s.PrivacyMode);
+                Collapse();
+                break;
+
+            case "shelf":
+                ExitOmnisearchToTab(1);
+                break;
+
+            case "clipboard":
+                ExitOmnisearchToTab(2);
+                break;
+
+            case "calendar":
+                ExitOmnisearchToTab(3);
+                break;
+
+            case "media":
+                ExitOmnisearchToTab(0);
+                break;
+
+            case "refresh-apps":
+                OmnisearchBox.Text = string.Empty;
+                _ = EnsureAppsIndexedAndRefreshAsync(forceRefresh: true);
+                break;
+        }
+    }
+
+    private void ExitOmnisearchToTab(int tabIndex)
+    {
+        SetOmnisearchMode(false);
+        SelectTab(tabIndex);
+    }
+
     private void SelectTab(int index)
     {
         _activeTabIndex = index;
-        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+        CloseAudioDeviceOverlay();
 
         Button[] tabs = [TabNowPlaying, TabShelf, TabClipboard, TabCalendar];
         Brush activeBg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#2238BDF8"));
@@ -2821,12 +4435,14 @@ public partial class VisorWindow : Window
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         StopAnimationLoop();
+        StopUpdateRingAnimation();
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _dragLeaveTimer.Stop();
         _shelfPruneTimer.Stop();
         _waveformTimer.Stop();
         _timelineTimer.Stop();
+        _visorTimerTick.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
         _clipboardService?.Dispose();
@@ -2849,6 +4465,15 @@ public partial class VisorWindow : Window
 
         _audioService?.Dispose();
         _audioService = null;
+
+        _privacyMonitorService?.Dispose();
+        _privacyMonitorService = null;
+
+        _downloadsWatcherService?.Dispose();
+        _downloadsWatcherService = null;
+
+        _deviceMonitorService?.Dispose();
+        _deviceMonitorService = null;
 
         if (_hwndSource is not null)
         {

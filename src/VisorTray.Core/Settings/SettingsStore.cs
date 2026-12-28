@@ -122,6 +122,11 @@ public sealed class SettingsStore
             s.ClipboardHotkey = "Ctrl+Alt+V";
         }
 
+        if (string.IsNullOrWhiteSpace(s.OmnisearchHotkey))
+        {
+            s.OmnisearchHotkey = "Ctrl+Alt+K";
+        }
+
         return s;
     }
 }

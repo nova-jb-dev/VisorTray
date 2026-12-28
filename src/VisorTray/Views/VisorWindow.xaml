@@ -64,19 +64,58 @@
                           Grid.Row="0"
                           MinHeight="34"
                           Margin="11,0,11,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                        <!-- Normal header layer (animated on right edge for media vacuum enter/exit) -->
+                        <Grid x:Name="NormalHeaderLayer"
+                              RenderTransformOrigin="1,0.5">
+                            <Grid.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="HeaderMediaScale" ScaleX="1" ScaleY="1" />
+                                    <TranslateTransform x:Name="HeaderMediaTranslate" X="0" Y="0" />
+                                </TransformGroup>
+                            </Grid.RenderTransform>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
-                        <!-- Left visual: either default dot or album artwork thumbnail -->
+                        <!-- Left visual: status dot(s) (green ring when update available; green/orange when cam/mic active) or album art -->
                         <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
-                            <Ellipse x:Name="AccentDot"
-                                     Width="8"
-                                     Height="8"
-                                     VerticalAlignment="Center"
-                                     Fill="{StaticResource VisorAccentBrush}" />
+                            <StackPanel x:Name="AccentDotsPanel"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Grid x:Name="PrimaryDotHost"
+                                      Width="14"
+                                      Height="14"
+                                      VerticalAlignment="Center">
+                                    <Ellipse x:Name="UpdateRingPulse"
+                                             Width="14"
+                                             Height="14"
+                                             Stroke="#FF22C55E"
+                                             StrokeThickness="1.8"
+                                             Fill="Transparent"
+                                             RenderTransformOrigin="0.5,0.5"
+                                             Visibility="Collapsed"
+                                             IsHitTestVisible="False">
+                                        <Ellipse.RenderTransform>
+                                            <ScaleTransform x:Name="UpdateRingScale" ScaleX="1" ScaleY="1" />
+                                        </Ellipse.RenderTransform>
+                                    </Ellipse>
+                                    <Ellipse x:Name="AccentDot"
+                                             Width="8"
+                                             Height="8"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             Fill="{StaticResource VisorAccentBrush}" />
+                                </Grid>
+                                <Ellipse x:Name="SecondaryAccentDot"
+                                         Width="8"
+                                         Height="8"
+                                         Margin="2,0,0,0"
+                                         VerticalAlignment="Center"
+                                         Fill="#FFF97316"
+                                         Visibility="Collapsed" />
+                            </StackPanel>
 
                             <Border x:Name="CompactArtBorder"
                                     Width="20"
@@ -143,11 +182,66 @@
                                        Margin="0,-1,0,0" />
                         </StackPanel>
 
-                        <!-- Right visual: waveform (when media active) or status badge + close button -->
+                        <!-- Right visual: mic/cam indicator + waveform (when media active) or status badge + close button -->
                         <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
                                     Margin="8,0,0,0">
+                            <Border x:Name="PrivacyIndicatorBadge"
+                                    Visibility="Collapsed"
+                                    Background="#22FFFFFF"
+                                    BorderBrush="#38FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="6,2.5"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    MouseLeftButtonDown="PrivacyIndicatorBadge_MouseLeftButtonDown">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse x:Name="MicActiveDot"
+                                             Width="6.5"
+                                             Height="6.5"
+                                             Fill="#FFF97316"
+                                             VerticalAlignment="Center"
+                                             Visibility="Collapsed" />
+                                    <Ellipse x:Name="CamActiveDot"
+                                             Width="6.5"
+                                             Height="6.5"
+                                             Fill="#FF22C55E"
+                                             Margin="4,0,0,0"
+                                             VerticalAlignment="Center"
+                                             Visibility="Collapsed" />
+                                    <TextBlock x:Name="PrivacyIndicatorText"
+                                               Visibility="Collapsed"
+                                               Margin="5,0,0,0"
+                                               MaxWidth="148"
+                                               TextTrimming="CharacterEllipsis"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource VisorTextSecondaryBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border x:Name="TimerPillChip"
+                                    Visibility="Collapsed"
+                                    Background="#2438BDF8"
+                                    BorderBrush="#4838BDF8"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="6,2"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="TimerPillChipText"
+                                           Text="⏱ 10:00"
+                                           FontFamily="Consolas, Segoe UI"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorAccentBrush}"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
                             <StackPanel x:Name="CompactWaveformPanel"
                                         Orientation="Horizontal"
                                         Height="16"
@@ -173,6 +267,18 @@
                                            Foreground="{StaticResource VisorAccentBrush}" />
                             </Border>
 
+                            <Button x:Name="OmnisearchHeaderButton"
+                                    Style="{StaticResource VisorCloseButtonStyle}"
+                                    Visibility="Collapsed"
+                                    Margin="6,0,0,0"
+                                    ToolTip="Omnisearch (Ctrl+Alt+K)"
+                                    Click="OmnisearchHeaderButton_Click">
+                                <TextBlock Text="🔍"
+                                           FontSize="10.5"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Center" />
+                            </Button>
+
                             <Button x:Name="CollapseButton"
                                     Style="{StaticResource VisorCloseButtonStyle}"
                                     Visibility="Collapsed"
@@ -186,10 +292,10 @@
                                            HorizontalAlignment="Center" />
                             </Button>
                         </StackPanel>
+                        </Grid>
 
-                        <!-- Transient Volume / Charging / Pre-Meeting Alert HUD overlay -->
+                        <!-- Transient Volume / Charging / Pre-Meeting / Device Connected HUD overlay -->
                         <Grid x:Name="HudPeekOverlay"
-                              Grid.ColumnSpan="3"
                               Visibility="Collapsed"
                               VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
@@ -203,7 +309,9 @@
                             <TextBlock x:Name="HudGlyphText"
                                        Grid.Column="0"
                                        Text="🔊"
+                                       FontFamily="Segoe UI Symbol, Segoe UI Emoji, Segoe UI"
                                        FontSize="15"
+                                       Foreground="{StaticResource VisorTextPrimaryBrush}"
                                        VerticalAlignment="Center"
                                        Margin="0,0,8,0" />
 
@@ -258,6 +366,147 @@
                                     FontWeight="SemiBold"
                                     Click="HudActionButton_Click" />
                         </Grid>
+
+                        <!-- Transient Downloads Watcher Auto-Shelf Peek (Add to Shelf / Copy / Open) -->
+                        <Grid x:Name="DownloadPeekOverlay"
+                              Visibility="Collapsed"
+                              VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="26"
+                                    Height="26"
+                                    CornerRadius="7"
+                                    Background="#1E38BDF8"
+                                    BorderBrush="#3338BDF8"
+                                    BorderThickness="1"
+                                    Margin="0,0,9,0"
+                                    VerticalAlignment="Center"
+                                    ClipToBounds="True">
+                                <Grid>
+                                    <TextBlock x:Name="DownloadPeekIconFallback"
+                                               Text="📥"
+                                               FontSize="12"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    <Image x:Name="DownloadPeekIconImage"
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock x:Name="DownloadPeekFileNameText"
+                                           Text="download.pdf"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="DownloadPeekMetaText"
+                                           Text="Downloaded · 1.2 MB"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="9.5"
+                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="DownloadPeekButtonsPanel"
+                                        Grid.Column="2"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="DownloadAddToShelfButton"
+                                        Content="Add to Shelf"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Background="#2A38BDF8"
+                                        Foreground="{StaticResource VisorAccentBrush}"
+                                        Padding="8,3.5"
+                                        Margin="0,0,4,0"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Click="DownloadAddToShelfButton_Click" />
+                                <Button x:Name="DownloadCopyButton"
+                                        Content="Copy"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="8,3.5"
+                                        Margin="0,0,4,0"
+                                        FontSize="10"
+                                        Click="DownloadCopyButton_Click" />
+                                <Button x:Name="DownloadOpenButton"
+                                        Content="Open"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="8,3.5"
+                                        FontSize="10"
+                                        Click="DownloadOpenButton_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Transient Timer Complete Peek (+5m / Dismiss) -->
+                        <Grid x:Name="TimerCompleteOverlay"
+                              Visibility="Collapsed"
+                              VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="26"
+                                    Height="26"
+                                    CornerRadius="7"
+                                    Background="#28F59E0B"
+                                    BorderBrush="#66F59E0B"
+                                    BorderThickness="1"
+                                    Margin="0,0,9,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="⏱"
+                                           FontFamily="Segoe UI Symbol, Segoe UI Emoji, Segoe UI"
+                                           FontSize="13"
+                                           Foreground="#FFFBBF24"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock x:Name="TimerCompleteTitleText"
+                                           Text="Timer complete"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="TimerCompleteSubtitleText"
+                                           Text="10m countdown finished"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="9.5"
+                                           Foreground="#FFFCD34D"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="TimerAddFiveButton"
+                                        Content="+5m"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Background="#2CF59E0B"
+                                        Foreground="#FFFBBF24"
+                                        Padding="9,3.5"
+                                        Margin="0,0,5,0"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Click="TimerAddFiveButton_Click" />
+                                <Button x:Name="TimerDismissButton"
+                                        Content="Dismiss"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="9,3.5"
+                                        FontSize="10"
+                                        Click="TimerDismissButton_Click" />
+                            </StackPanel>
+                        </Grid>
                     </Grid>
 
                     <!-- Expanded body (fades in smoothly as spring expands) -->
@@ -268,12 +517,81 @@
                           IsHitTestVisible="False">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
+                        <!-- Active Timer Strip (visible only when a timer is running or paused) -->
+                        <Border x:Name="ActiveTimerBanner"
+                                Grid.Row="0"
+                                Visibility="Collapsed"
+                                Margin="0,0,0,7"
+                                Background="#1C38BDF8"
+                                BorderBrush="#4038BDF8"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="10,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock x:Name="ActiveTimerCountdownText"
+                                           Grid.Column="0"
+                                           Text="09:42"
+                                           FontFamily="Consolas, Segoe UI"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource VisorAccentBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+
+                                <TextBlock x:Name="ActiveTimerLabelText"
+                                           Grid.Column="1"
+                                           Text="Focus"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ActiveTimerPauseButton"
+                                            Content="⏸"
+                                            ToolTip="Pause / Resume Timer"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="7,2"
+                                            Margin="0,0,4,0"
+                                            FontSize="10"
+                                            Click="ActiveTimerPauseButton_Click" />
+                                    <Button x:Name="ActiveTimerPlusFiveButton"
+                                            Content="+5m"
+                                            ToolTip="Add 5 minutes"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="7,2"
+                                            Margin="0,0,4,0"
+                                            FontSize="10"
+                                            Click="ActiveTimerPlusFiveButton_Click" />
+                                    <Button x:Name="ActiveTimerCancelButton"
+                                            Content="✕"
+                                            ToolTip="Cancel Timer"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="7,2"
+                                            FontSize="10"
+                                            Foreground="#FFF87171"
+                                            Click="ActiveTimerCancelButton_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
                         <!-- Module tab bar -->
-                        <Border Grid.Row="0"
+                        <Border x:Name="ModuleTabBarBorder"
+                                Grid.Row="1"
                                 Background="{StaticResource VisorCardBrush}"
                                 BorderBrush="{StaticResource VisorSubtleBorderBrush}"
                                 BorderThickness="1"
@@ -304,7 +622,7 @@
                         </Border>
 
                         <!-- Tab content area -->
-                        <Grid Grid.Row="1" Margin="0,8,0,6">
+                        <Grid x:Name="ModuleTabContentGrid" Grid.Row="2" Margin="0,8,0,6">
                             <!-- TAB 0: NOW PLAYING -->
                             <Border x:Name="NowPlayingCard"
                                     Background="{StaticResource VisorCardBrush}"
@@ -452,11 +770,11 @@
                                                        VerticalAlignment="Center" />
                                         </Grid>
 
-                                        <!-- Volume + Core Audio Output Switcher row -->
+                                        <!-- Volume + Core Audio Output & Input Switcher row -->
                                         <Grid Grid.Row="3" Margin="0,8,0,0" VerticalAlignment="Bottom">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="90" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
@@ -477,39 +795,74 @@
                                                     Minimum="0"
                                                     Maximum="100"
                                                     Value="50"
-                                                    Margin="4,0,6,0"
+                                                    Margin="4,0,4,0"
                                                     ValueChanged="VolumeSlider_ValueChanged" />
 
                                             <TextBlock x:Name="VolumePercentText"
                                                        Grid.Column="2"
                                                        Text="50%"
-                                                       Width="32"
+                                                       Width="30"
                                                        FontFamily="Consolas, Segoe UI"
                                                        FontSize="10.5"
                                                        Foreground="{StaticResource VisorTextMutedBrush}"
                                                        VerticalAlignment="Center" />
 
-                                            <Button x:Name="OutputDeviceButton"
-                                                    Grid.Column="3"
-                                                    HorizontalAlignment="Right"
-                                                    Style="{StaticResource VisorPillChipButtonStyle}"
-                                                    MaxWidth="210"
-                                                    ToolTip="Switch Audio Output Device"
-                                                    Click="OutputDeviceButton_Click">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="🎧 " FontSize="10.5" VerticalAlignment="Center" />
-                                                    <TextBlock x:Name="OutputDeviceButtonText"
-                                                               Text="Audio Output"
-                                                               MaxWidth="156"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               VerticalAlignment="Center" />
-                                                    <TextBlock Text=" ▾" FontSize="10" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
+                                            <Grid Grid.Column="3" Margin="4,0,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="5" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Button x:Name="OutputDeviceButton"
+                                                        Grid.Column="0"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Center"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        Padding="6,4"
+                                                        ToolTip="Switch Audio Output Device"
+                                                        Click="OutputDeviceButton_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="🎧 " FontSize="10" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="OutputDeviceButtonText"
+                                                                   Text="Output"
+                                                                   MaxWidth="82"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Text=" ▾" FontSize="9.5" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="InputDeviceButton"
+                                                        Grid.Column="2"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Center"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        Padding="6,4"
+                                                        ToolTip="Switch Audio Input (Microphone)"
+                                                        Click="InputDeviceButton_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse x:Name="InputDeviceLiveDot"
+                                                                 Width="5.5"
+                                                                 Height="5.5"
+                                                                 Fill="#FFF97316"
+                                                                 Margin="0,0,4,0"
+                                                                 VerticalAlignment="Center"
+                                                                 Visibility="Collapsed" />
+                                                        <TextBlock Text="🎙 " FontSize="10" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="InputDeviceButtonText"
+                                                                   Text="Input"
+                                                                   MaxWidth="78"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Text=" ▾" FontSize="9.5" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
                                         </Grid>
                                     </Grid>
 
-                                    <!-- Zero-focus-steal inline Audio Output Device picker overlay -->
+                                    <!-- Zero-focus-steal inline Audio Output / Input Device picker overlay -->
                                     <Border x:Name="OutputDeviceOverlay"
                                             Visibility="Collapsed"
                                             Background="#FA0F141F"
@@ -521,12 +874,21 @@
                                                 <RowDefinition Height="*" />
                                             </Grid.RowDefinitions>
                                             <Grid Grid.Row="0" Margin="0,0,0,6">
-                                                <TextBlock Text="Audio Output Device"
-                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                           FontSize="12"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
-                                                           VerticalAlignment="Center" />
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button x:Name="AudioOverlayOutputTab"
+                                                            Content="🎧 Output"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="8,3"
+                                                            Margin="0,0,6,0"
+                                                            FontSize="10.5"
+                                                            Click="AudioOverlayOutputTab_Click" />
+                                                    <Button x:Name="AudioOverlayInputTab"
+                                                            Content="🎙 Input"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="8,3"
+                                                            FontSize="10.5"
+                                                            Click="AudioOverlayInputTab_Click" />
+                                                </StackPanel>
                                                 <Button HorizontalAlignment="Right"
                                                         Style="{StaticResource VisorCloseButtonStyle}"
                                                         Click="CloseOutputOverlayButton_Click">
@@ -971,8 +1333,131 @@
                             </Border>
                         </Grid>
 
+                        <!-- Stage 8C: Visor Omnisearch & Quick Actions Command Bar -->
+                        <Border x:Name="OmnisearchOverlayPanel"
+                                Grid.Row="0"
+                                Grid.RowSpan="3"
+                                Visibility="Collapsed"
+                                Margin="0,2,0,6"
+                                Background="{StaticResource VisorCardBrush}"
+                                BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="10,9">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Command input row -->
+                                <Grid Grid.Row="0" Margin="0,0,0,7">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0"
+                                            Background="#18FFFFFF"
+                                            BorderBrush="#4438BDF8"
+                                            BorderThickness="1"
+                                            CornerRadius="9"
+                                            Padding="9,5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                                       Text="🔍"
+                                                       FontSize="12"
+                                                       Foreground="{StaticResource VisorAccentBrush}"
+                                                       VerticalAlignment="Center"
+                                                       Margin="0,0,7,0" />
+
+                                            <TextBox x:Name="OmnisearchBox"
+                                                     Grid.Column="1"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                     CaretBrush="{StaticResource VisorAccentBrush}"
+                                                     FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                     FontSize="12.5"
+                                                     VerticalAlignment="Center"
+                                                     TextChanged="OmnisearchBox_TextChanged"
+                                                     PreviewKeyDown="OmnisearchBox_PreviewKeyDown" />
+
+                                            <TextBlock x:Name="OmnisearchPlaceholder"
+                                                       Grid.Column="1"
+                                                       Text="Launch app, calc 24*7, clip, or 'search &lt;prompt&gt;'…"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="11.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       IsHitTestVisible="False" />
+
+                                            <Button x:Name="OmnisearchClearButton"
+                                                    Grid.Column="2"
+                                                    Visibility="Collapsed"
+                                                    Style="{StaticResource VisorCloseButtonStyle}"
+                                                    Width="18"
+                                                    Height="18"
+                                                    Click="OmnisearchClearButton_Click">
+                                                <TextBlock Text="✕" FontSize="9" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+
+                                    <Button x:Name="OmnisearchBackToTabsButton"
+                                            Grid.Column="1"
+                                            Content="Tabs"
+                                            ToolTip="Return to Visor tabs"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="9,5"
+                                            Margin="6,0,0,0"
+                                            FontSize="10.5"
+                                            Click="OmnisearchBackToTabsButton_Click" />
+                                </Grid>
+
+                                <!-- Results list -->
+                                <ScrollViewer x:Name="OmnisearchResultsScroller"
+                                              Grid.Row="1"
+                                              VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="OmnisearchResultsPanel" />
+                                </ScrollViewer>
+
+                                <!-- Empty search state -->
+                                <Border x:Name="OmnisearchEmptyState"
+                                        Grid.Row="1"
+                                        Visibility="Collapsed"
+                                        BorderBrush="#1AFFFFFF"
+                                        BorderThickness="1"
+                                        CornerRadius="9"
+                                        Background="#08FFFFFF"
+                                        Padding="10">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock Text="No matching apps or commands"
+                                                   HorizontalAlignment="Center"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                        <TextBlock Text="Try 'search &lt;prompt&gt;', 'calc 24*7', 'clip', or an app name"
+                                                   Margin="0,3,0,0"
+                                                   HorizontalAlignment="Center"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource VisorTextMutedBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
                         <!-- Footer status / shortcut hints -->
-                        <Grid Grid.Row="2">
+                        <Grid Grid.Row="3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />

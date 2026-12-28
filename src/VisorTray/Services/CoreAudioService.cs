@@ -236,7 +236,68 @@ internal sealed class CoreAudioService :
         return result;
     }
 
-    public bool SetDefaultOutputDevice(string deviceId)
+    public IReadOnlyList<AudioInputDeviceInfo> GetInputDevices()
+    {
+        var result = new List<AudioInputDeviceInfo>();
+        if (_disposed || _enumerator is null)
+        {
+            return result;
+        }
+
+        string? defaultId = GetDefaultEndpointId(CoreAudioInterop.EDataFlow.Capture);
+
+        CoreAudioInterop.IMMDeviceCollection? collection = null;
+        try
+        {
+            if (_enumerator.EnumAudioEndpoints(
+                    CoreAudioInterop.EDataFlow.Capture,
+                    CoreAudioInterop.DeviceStateActive,
+                    out collection) != 0 || collection is null)
+            {
+                return result;
+            }
+
+            collection.GetCount(out uint count);
+            for (uint i = 0; i < count; i++)
+            {
+                CoreAudioInterop.IMMDevice? device = null;
+                try
+                {
+                    if (collection.Item(i, out device) != 0 || device is null)
+                    {
+                        continue;
+                    }
+
+                    device.GetId(out string id);
+                    string friendlyName = GetDeviceFriendlyName(device) ?? "Microphone";
+                    bool isDefault = string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
+                    result.Add(new AudioInputDeviceInfo(id, friendlyName, isDefault));
+                }
+                finally
+                {
+                    ReleaseCom(ref device);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("CoreAudio.EnumCapture", ex);
+        }
+        finally
+        {
+            ReleaseCom(ref collection);
+        }
+
+        return result;
+    }
+
+    public bool SetDefaultOutputDevice(string deviceId) =>
+        SetDefaultEndpointInternal(deviceId, rebindRenderEndpoint: true);
+
+    public bool SetDefaultInputDevice(string deviceId) =>
+        SetDefaultEndpointInternal(deviceId, rebindRenderEndpoint: false);
+
+    private bool SetDefaultEndpointInternal(string deviceId, bool rebindRenderEndpoint)
     {
         if (_disposed || string.IsNullOrWhiteSpace(deviceId))
         {
@@ -270,13 +331,17 @@ internal sealed class CoreAudioService :
                 return false;
             }
 
-            RebindDefaultEndpoint();
+            if (rebindRenderEndpoint)
+            {
+                RebindDefaultEndpoint();
+            }
+
             AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
         catch (Exception ex)
         {
-            CrashLogger.Log("CoreAudio.SetDefault", ex);
+            CrashLogger.Log(rebindRenderEndpoint ? "CoreAudio.SetDefault" : "CoreAudio.SetDefaultInput", ex);
             return false;
         }
         finally
@@ -285,6 +350,39 @@ internal sealed class CoreAudioService :
             {
                 Marshal.ReleaseComObject(policyObj);
             }
+        }
+    }
+
+    private string? GetDefaultEndpointId(CoreAudioInterop.EDataFlow flow)
+    {
+        if (_enumerator is null)
+        {
+            return null;
+        }
+
+        CoreAudioInterop.IMMDevice? device = null;
+        try
+        {
+            if (_enumerator.GetDefaultAudioEndpoint(flow, CoreAudioInterop.ERole.Multimedia, out device) != 0 ||
+                device is null)
+            {
+                ReleaseCom(ref device);
+                if (_enumerator.GetDefaultAudioEndpoint(flow, CoreAudioInterop.ERole.Communications, out device) != 0 ||
+                    device is null)
+                {
+                    return null;
+                }
+            }
+
+            return device.GetId(out string id) == 0 ? id : null;
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            ReleaseCom(ref device);
         }
     }
 
@@ -489,6 +587,11 @@ internal sealed class CoreAudioService :
             role is CoreAudioInterop.ERole.Multimedia or CoreAudioInterop.ERole.Console)
         {
             ScheduleAsyncRebind(rebindEndpoint: true);
+        }
+        else if (flow == CoreAudioInterop.EDataFlow.Capture &&
+                 role is CoreAudioInterop.ERole.Multimedia or CoreAudioInterop.ERole.Console or CoreAudioInterop.ERole.Communications)
+        {
+            ScheduleAsyncRebind(rebindEndpoint: false);
         }
     }
 

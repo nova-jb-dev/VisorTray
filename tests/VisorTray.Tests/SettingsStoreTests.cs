@@ -34,6 +34,11 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(CalendarProviderMode.ClassicOutlook, loaded.CalendarProvider);
         Assert.Equal(168, loaded.ClipboardRetentionHours);
         Assert.Equal(24, loaded.ShelfRetentionHours);
+        Assert.True(loaded.EnableMediaPrivacyIndicators);
+        Assert.True(loaded.EnableDownloadsWatcher);
+        Assert.True(loaded.EnableOmnisearch);
+        Assert.Equal("Ctrl+Alt+K", loaded.OmnisearchHotkey);
+        Assert.Equal(OmnisearchWebEngine.Google, loaded.SearchEngine);
     }
 
     [Fact]
@@ -54,7 +59,12 @@ public sealed class SettingsStoreTests : IDisposable
             ShelfRetentionHours = 720,
             CalendarProvider = CalendarProviderMode.IcsFallback,
             IcsSourcePathOrUrl = @"C:\Calendars\work.ics",
-            PreMeetingAlertMinutes = 10
+            PreMeetingAlertMinutes = 10,
+            EnableMediaPrivacyIndicators = false,
+            EnableDownloadsWatcher = false,
+            EnableOmnisearch = false,
+            OmnisearchHotkey = "Alt+Space",
+            SearchEngine = OmnisearchWebEngine.DuckDuckGo
         };
 
         store.Save(original);
@@ -71,6 +81,11 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(CalendarProviderMode.IcsFallback, reloaded.CalendarProvider);
         Assert.Equal(@"C:\Calendars\work.ics", reloaded.IcsSourcePathOrUrl);
         Assert.Equal(10, reloaded.PreMeetingAlertMinutes);
+        Assert.False(reloaded.EnableMediaPrivacyIndicators);
+        Assert.False(reloaded.EnableDownloadsWatcher);
+        Assert.False(reloaded.EnableOmnisearch);
+        Assert.Equal("Alt+Space", reloaded.OmnisearchHotkey);
+        Assert.Equal(OmnisearchWebEngine.DuckDuckGo, reloaded.SearchEngine);
     }
 
     [Fact]
@@ -97,7 +112,8 @@ public sealed class SettingsStoreTests : IDisposable
             ClipboardRetentionHours = 999,
             ShelfRetentionHours = 999,
             PreMeetingAlertMinutes = -5,
-            AccentHex = ""
+            AccentHex = "",
+            OmnisearchHotkey = "  "
         });
 
         VisorSettings reloaded = store.Load();
@@ -106,5 +122,6 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(24, reloaded.ShelfRetentionHours);
         Assert.Equal(5, reloaded.PreMeetingAlertMinutes);
         Assert.Equal("#38BDF8", reloaded.AccentHex);
+        Assert.Equal("Ctrl+Alt+K", reloaded.OmnisearchHotkey);
     }
 }

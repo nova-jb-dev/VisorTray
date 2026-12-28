@@ -83,13 +83,76 @@
 
 ---
 
-## Post-`v0.1.0` Roadmap (`v0.2.0`+)
+## Post-`v0.1.0` Roadmap — `v0.2.0` Development Action Plan (`v0.2.0-beta`)
 
-### Stage 8 (`v0.2.0`) — Visor Omnisearch & Quick Actions Command Bar
-- **Global Launcher Shortcut:** Customizable hotkey (recommended default **`Ctrl+Alt+K`** to avoid colliding with Windows/PowerToys `Alt+Space`, with live shortcut capture so users can rebind to `Alt+Space` or any preferred combo).
-- **Windows App Launcher:** Fast local fuzzy search across installed Start Menu shortcuts and Windows apps (`shell:AppsFolder`), launch with `Enter`.
-- **Live Visor Timers & Countdowns:** Natural quick commands like `timer 10m` or `timer 25m focus` that display a live countdown pill directly inside the visor and trigger a completion peek/chime.
-- **Web & App-Compatible Actions:**
-  - `search <prompt>` (or `g <prompt>`) → opens a web search in the user's default browser (configurable search engine: Google, DuckDuckGo, Bing, etc.).
-  - Extensible action/command provider architecture so future integrations can plug in cleanly (e.g., `calc <expression>` inline calculator, `yt <query>` YouTube, `clip <query>` clipboard jump, quick system commands like `mute`, `lock`, or opening files/URLs).
-- **100% Local-First Privacy:** Local app indexing, timers, and calculator stay strictly offline; external browser navigation only happens explicitly when the user executes a web action like `search <prompt>`.
+- **Target Version:** `v0.2.0`
+- **Active Development Branch:** `v0.2.0-beta` (branched from `main` after `v0.1.1` fixes; do **not** merge to `main` until all `v0.2.0` test gates pass and are confirmed).
+- **Workflow Rule:** Stop after every sub-stage (`8A`–`8E`), run `dotnet test`, cross-publish `publish/win-x64/VisorTray.exe`, push to `v0.2.0-beta`, print the **Windows Test Gate** checklist, and wait for user confirmation before starting the next sub-stage.
+
+---
+
+### Stage 8A (`v0.2.0`) — Mic / Webcam Active Indicator & Audio Input Switcher
+- **Settings Foundation:** Add `v0.2.0` feature toggles and defaults to `VisorSettings` (`EnableMediaPrivacyIndicators`, `EnableDownloadsWatcher`, `EnableOmnisearch`, `OmnisearchHotkey = "Ctrl+Alt+K"`, `OmnisearchWebEngine = Google`).
+- **Mic & Webcam Active Indicator:**
+  - Read local Windows `CapabilityAccessManager\ConsentStore\microphone` and `webcam` registry keys (both packaged UWP/MSIX and `NonPackaged` desktop apps like Teams, Zoom, Discord, OBS, browsers) to detect active microphone/camera sessions with near-`0%` idle CPU.
+  - Pure-C# evaluator (`PrivacyDeviceActivityEvaluator`) in `VisorTray.Core` with unit tests.
+  - Show a subtle live indicator dot/badge on the compact pill (and active app tooltip/label in the expanded header) when the mic or camera is in use.
+- **Audio Input (Microphone) Switcher:**
+  - Extend `CoreAudioService` to enumerate active `EDataFlow.Capture` endpoints and switch the default microphone (`Console`, `Multimedia`, and `Communications` roles via `IPolicyConfig`), strictly confined to the UI Dispatcher thread to preserve zero-deadlock safety on USB/Bluetooth device changes.
+  - Add an inline **Input Device** selector right alongside the existing **Output Device** selector in the expanded visor.
+- **Windows Test Gate 8A:** Verify `dotnet test` passes; test mic/webcam indicators with Teams, Zoom, Discord, or browser calls; switch between multiple microphones and verify default input updates in Windows Sound settings with zero UI freeze/deadlock when toggling Bluetooth headsets.
+
+### Stage 8B (`v0.2.0`) — Downloads Watcher Peek & Device Connected Peek
+- **Part 1 — Downloads Watcher → Auto-Shelf Peek:**
+  - Pure-C# download completion filter & debouncer (`VisorTray.Core`) ignoring incomplete/temp browser files (`.crdownload`, `.part`, `.tmp`, `.opdownload`, hidden/zero-byte lock files) and debouncing rapid rename/write bursts, with xUnit coverage.
+  - `DownloadsWatcherService` monitoring the real Windows Known Folder `Downloads` (`FOLDERID_Downloads` with `%USERPROFILE%\Downloads` fallback) via `FileSystemWatcher`, waiting until the file handle is unlocked/readable before notifying.
+  - Spring-animated transient peek (`VisorHudKind.DownloadPeek`) showing filename, file icon/size, and **only 3 actions**:
+    1. **Add to Shelf** — stages the file into `%LOCALAPPDATA%\VisorTray\shelf` via `LocalFileShelfStore`.
+    2. **Copy** — places the file onto the Windows clipboard (`CF_HDROP`) for immediate `Ctrl+V` paste into Explorer, Outlook, Teams, Slack, or browsers.
+    3. **Open** — launches the downloaded file with its default Windows app.
+- **Part 2 — Peripheral & Audio Device Connected Peek (Heads-Up Only):**
+  - Event-driven detection combining Core Audio endpoint arrivals (`IMMNotificationClient` render/capture active transitions) and native Win32 `WM_DEVICECHANGE` (`RegisterDeviceNotification` for USB/HID/webcam peripherals) with ~400ms coalescing/deduplication so a multi-interface device (e.g. USB headset) triggers one clean peek instead of multiple.
+  - Pure-C# `DeviceConnectionClassifier` (`VisorTray.Core`) with unit tests mapping symbols (`🎧` headphones/headset, `🎙` mic, `🔊` speakers, `⌨` keyboard, `🖱` mouse, `📷` camera, `🎮` controller, `🔌` USB device) and friendly names.
+  - Non-interactive heads-up peek (`VisorHudKind.DeviceConnected`) showing **`<Symbol> <Device Name> connected`** (~2.4s auto-collapse, zero buttons, zero focus steal).
+- **Settings Toggles:** Add toggles for both **Downloads Watcher Peek** and **Device Connected Peek**.
+- **Windows Test Gate 8B:** Verify `dotnet test` passes; download files in Chrome/Edge/Brave/Firefox (confirming no premature triggers and strictly **Add to Shelf**, **Copy**, **Open**); connect Bluetooth headphones, a USB mic, keyboard/mouse, or USB drive and confirm a single clean `<Symbol> <Device Name> connected` heads-up peek appears and auto-collapses with zero focus steal.
+
+### Stage 8C (`v0.2.0`) — Visor Omnisearch & Quick Actions Command Bar
+- **Global Launcher Shortcut:** Customizable hotkey defaulting to **`Ctrl+Alt+K`** (avoiding Windows/PowerToys `Alt+Space`), configurable via live shortcut capture with conflict detection and hotkey suspension during capture.
+- **Extensible Omnisearch Engine (`VisorTray.Core`):**
+  - Pluggable `IOmnisearchProvider` pipeline + fuzzy matcher, query parser, and unit tests.
+  - **Web Search Action:** `search <prompt>` (or `g <prompt>`) opens the query in the user's default browser using the configured search engine (Google, DuckDuckGo, Bing, Brave).
+  - **Built-in Local Quick Actions:** Inline `calc <expression>` calculator (Enter to copy), `clip <query>` clipboard search/copy, and quick commands (`mute`, `unmute`, `lock`, `shelf`, `settings`, `guide`).
+  - **100% Local-First Privacy:** Local indexing, calculator, and clipboard search stay strictly offline; browser navigation only occurs when the user explicitly executes a web action.
+- **Windows App Launcher:** Fast local fuzzy search across installed Start Menu shortcuts (`.lnk`) and installed Windows apps (`shell:AppsFolder`), launching on `Enter`.
+- **Keyboard-First Command Bar UI:** Integrated visor search view with `↑`/`↓` selection, `Enter` execute, `Esc` dismiss, and smooth spring sizing.
+- **Windows Test Gate 8C:** Verify `dotnet test` passes; test `Ctrl+Alt+K` (and rebinding in Settings), launching Win32 and UWP apps, `search <prompt>` across search engines, `calc`, `clip`, and system commands; confirm clean dismissal and zero stray focus issues.
+
+### Stage 8D (`v0.2.0`) — Live Visor Timers & Countdowns
+- **Timer Engine & Natural Parser (`VisorTray.Core`):**
+  - Parse natural commands such as `timer 10m`, `timer 25m focus`, `timer 1h 30m`, and `timer 45s`, plus pause/resume/cancel and multiple concurrent timers, backed by unit tests.
+- **Live Compact Pill Countdown & Completion Peek:**
+  - Show active countdown directly inside the compact idle pill (e.g., `⏱ 09:42 · Focus`), coordinating cleanly with Now Playing and Outlook meeting countdowns while keeping idle CPU near `0%` when no timer is active.
+  - Trigger a spring-animated completion peek (`VisorHudKind.TimerComplete`) with an optional subtle chime and **+5m** / **Dismiss** actions.
+- **Omnisearch Integration:** Start, inspect, pause, and stop timers directly from the `Ctrl+Alt+K` command bar (`timer ...`, `timers`, `stop timer`) as well as from the expanded visor.
+- **Windows Test Gate 8D:** Verify `dotnet test` passes; start short and labeled timers via `Ctrl+Alt+K`, verify live countdown updates on the compact pill, test pause/cancel/+5m, verify completion peek and chime, and confirm timer ticks stop completely when idle.
+
+### Stage 8E (`v0.2.0`) — Settings Polish, Update Check Refresh, User Guide, Docs & `v0.2.0` Release Sign-Off
+- **Update Checker Polish & Pill Indicator:**
+  - Add a throttled background re-check when opening the system tray popout (e.g., if >15 minutes since the last check, plus dynamic `User-Agent` version using `AppVersionInfo.SemVer`) so newly published releases surface promptly without waiting 12 hours.
+  - Show a subtle **green pulsing ring around the left blue dot** in the visor pill whenever a newer GitHub release is available (static green ring under Reduce Motion; yields cleanly when mic/cam privacy dots are active).
+- Update **`VisorTray Settings`** (new module toggles, `Ctrl+Alt+K` shortcut capture, Omnisearch default search engine dropdown).
+- Update built-in **`UserGuideControl`** and **`README.md`** (feature docs, shortcuts table, Settings reference, and Privacy transparency note for explicit web searches).
+- Bump version to `0.2.0` across `VisorTray.csproj`, `VisorTray.Core.csproj`, `app.manifest`, and `installer/VisorTray.iss`.
+- Run full `dotnet test` suite and build portable `VisorTray.exe` (+ verify Inno Setup script).
+- **Windows Test Gate 8E (Final `v0.2.0` Sign-Off):** End-to-end Windows verification of all `v0.1.x` + `v0.2.0` features, tray popout (including throttled update re-check), settings, User Guide, installer, and idle RAM/CPU → upon user confirmation, merge `v0.2.0-beta` to `main` and release `v0.2.0`.
+
+---
+
+## Future Roadmap (`v0.3.0`)
+
+### Stage 9 (`v0.3.0`) — Ambient Utilities, Quick Launch Pins & Notification Ping
+- **Pinned Apps & Bookmarks (Quick Launch Empty State):** When nothing is playing, clicking the visor opens a **Quick Launch** view with up to 4–5 user-pinned Windows apps (reusing `v0.2.0`'s local app indexer + shell icons) and/or browser bookmarks (open in default browser, with optional local import from Chrome/Edge/Brave/Firefox bookmarks), switching seamlessly back to full Now Playing controls whenever media is active.
+- **Ephemeral Scratchpad Tab:** Minimalist, auto-saved local plain-text scratchpad (`%LOCALAPPDATA%\VisorTray\scratchpad.txt`) inside the visor for jotting down phone numbers, ticket IDs, or quick call notes without opening Notepad (with quick Copy All / Clear actions).
+- **Bluetooth & Peripheral Battery Peeks:** Query connected Bluetooth audio/HID device battery levels (PnP `DEVPKEY_Bluetooth_Battery` / BLE Battery Service) to show battery percentages right inside the audio device switcher, plus an optional low-battery peek.
+- **Windows Notification Ping / Subtle Peek:** Listen for incoming Windows toast notifications (via WinRT `UserNotificationListener` where package identity is available, or lightweight UI Automation toast-arrival fallback for the unpackaged portable `.exe`) to trigger a brief, non-intrusive visual pulse/ping on the visor pill—respecting Privacy Mode and Do Not Disturb / Focus Assist.

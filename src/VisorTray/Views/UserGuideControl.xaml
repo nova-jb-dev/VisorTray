@@ -99,14 +99,15 @@
                     <StackPanel x:Name="TocPanel">
                         <Button x:Name="TocQuickStart" Content="Quick start" Style="{StaticResource TocButtonStyle}" Tag="0" Click="TocButton_Click" />
                         <Button x:Name="TocUsingVisor" Content="Using the visor" Style="{StaticResource TocButtonStyle}" Tag="1" Click="TocButton_Click" />
-                        <Button x:Name="TocNowPlaying" Content="Now Playing" Style="{StaticResource TocButtonStyle}" Tag="2" Click="TocButton_Click" />
-                        <Button x:Name="TocVolumeHud" Content="Volume HUD &amp; scroll" Style="{StaticResource TocButtonStyle}" Tag="3" Click="TocButton_Click" />
-                        <Button x:Name="TocFileShelf" Content="Temporary File Shelf" Style="{StaticResource TocButtonStyle}" Tag="4" Click="TocButton_Click" />
-                        <Button x:Name="TocClipboard" Content="Clipboard History" Style="{StaticResource TocButtonStyle}" Tag="5" Click="TocButton_Click" />
-                        <Button x:Name="TocCalendar" Content="Outlook Calendar" Style="{StaticResource TocButtonStyle}" Tag="6" Click="TocButton_Click" />
-                        <Button x:Name="TocShortcuts" Content="Shortcuts &amp; settings" Style="{StaticResource TocButtonStyle}" Tag="7" Click="TocButton_Click" />
-                        <Button x:Name="TocTroubleshooting" Content="If something isn't right" Style="{StaticResource TocButtonStyle}" Tag="8" Click="TocButton_Click" />
-                        <Button x:Name="TocYourData" Content="Your data &amp; updates" Style="{StaticResource TocButtonStyle}" Tag="9" Click="TocButton_Click" />
+                        <Button x:Name="TocOmnisearch" Content="Omnisearch &amp; timers" Style="{StaticResource TocButtonStyle}" Tag="2" Click="TocButton_Click" />
+                        <Button x:Name="TocNowPlaying" Content="Now Playing &amp; audio" Style="{StaticResource TocButtonStyle}" Tag="3" Click="TocButton_Click" />
+                        <Button x:Name="TocVolumeHud" Content="HUD peeks &amp; privacy" Style="{StaticResource TocButtonStyle}" Tag="4" Click="TocButton_Click" />
+                        <Button x:Name="TocFileShelf" Content="File Shelf &amp; Downloads" Style="{StaticResource TocButtonStyle}" Tag="5" Click="TocButton_Click" />
+                        <Button x:Name="TocClipboard" Content="Clipboard History" Style="{StaticResource TocButtonStyle}" Tag="6" Click="TocButton_Click" />
+                        <Button x:Name="TocCalendar" Content="Outlook Calendar" Style="{StaticResource TocButtonStyle}" Tag="7" Click="TocButton_Click" />
+                        <Button x:Name="TocShortcuts" Content="Shortcuts &amp; settings" Style="{StaticResource TocButtonStyle}" Tag="8" Click="TocButton_Click" />
+                        <Button x:Name="TocTroubleshooting" Content="If something isn't right" Style="{StaticResource TocButtonStyle}" Tag="9" Click="TocButton_Click" />
+                        <Button x:Name="TocYourData" Content="Your data &amp; updates" Style="{StaticResource TocButtonStyle}" Tag="10" Click="TocButton_Click" />
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
@@ -132,18 +133,22 @@
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideStepStyle}">
                     <Run Text="3. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
-                    <Run Text="Play Spotify, YouTube, or VLC to see live artwork, waveform bars, scrubbing, and audio output switching." />
+                    <Run Text="Press " /><Run Text="Ctrl+Alt+K" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" to open " /><Run Text="Omnisearch" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" — launch apps, run math (24 * 7), start timers (timer 10m focus), or search the web (search &lt;prompt&gt;)." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideStepStyle}">
                     <Run Text="4. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
-                    <Run Text="Drag any file or folder from Explorer onto the top-center pill to hold it on the " /><Run Text="File Shelf" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=", then drag it back out into another app." />
+                    <Run Text="Play Spotify, YouTube, or VLC to see live artwork, waveform bars, scrubbing, and audio output &amp; microphone switching." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideStepStyle}">
                     <Run Text="5. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
-                    <Run Text="Press " /><Run Text="Ctrl+Alt+V" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" anytime to search, pin, or paste from your local " /><Run Text="Clipboard History" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text="." />
+                    <Run Text="Drag files onto the pill for the " /><Run Text="File Shelf" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" — or let the " /><Run Text="Downloads Watcher" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" peek finished downloads with Add to Shelf, Copy, or Open." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideStepStyle}">
                     <Run Text="6. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Press " /><Run Text="Ctrl+Alt+V" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" anytime to search, pin, or paste from your local " /><Run Text="Clipboard History" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text="." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="7. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
                     <Run Text="Left- or right-click the VisorTray icon in the Windows system tray for quick toggles, " /><Run Text="Settings" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=", or this guide." />
                 </TextBlock>
 
@@ -183,10 +188,46 @@
                     </Grid>
                 </Border>
 
-                <!-- 2. NOW PLAYING -->
-                <TextBlock x:Name="SecNowPlaying" Text="Now Playing" Style="{StaticResource GuideHeadingStyle}" />
+                <!-- 2. OMNISEARCH & TIMERS -->
+                <TextBlock x:Name="SecOmnisearch" Text="Omnisearch &amp; timers" Style="{StaticResource GuideHeadingStyle}" />
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
-                    <Run Text="Play music or video in " /><Run Text="Spotify, Brave, Chrome, Edge, Firefox, or VLC" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=". The compact pill shows album artwork, a source badge, and a live audio waveform that pauses automatically when quiet." />
+                    <Run Text="Press " /><Run Text="Ctrl+Alt+K" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" (or click 🔍 when the visor is pinned open) to launch the keyboard-first command bar. Use ↑ / ↓ to select, Enter to run, Tab to autocomplete prefixes, and Esc to close." />
+                </TextBlock>
+                <Border Style="{StaticResource GuideTableCardStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="155" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="App Launcher" FontWeight="SemiBold" Foreground="#FFF8FAFC" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Type any Start Menu or Windows Store app name (fuzzy/acronym search, e.g. 'vsc' or 'terminal') and press Enter." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="timer 25m focus" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Starts a live countdown pill right in the visor (supports 45s, 10m, 1h 30m, 1:30, 'timers', 'stop timer'). Chimes and peeks with +5m / Dismiss when done." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="search &lt;prompt&gt;" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Opens a web search in your default browser using your chosen engine (Google, DuckDuckGo, Bing, or Brave). Also supports g, ddg, bing, yt, and direct URLs." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="calc / 24 * 7" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="100% offline inline calculator (supports +, -, *, /, ^, %, '15% of 200', sqrt). Press Enter to copy the answer." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="clip / commands" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,0" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="Type 'clip &lt;query&gt;' to search &amp; copy clipboard items, or run quick commands like mute, lock, privacy, shelf, settings, and guide." Style="{StaticResource GuideBodyStyle}" Margin="0" />
+                    </Grid>
+                </Border>
+
+                <!-- 3. NOW PLAYING & AUDIO -->
+                <TextBlock x:Name="SecNowPlaying" Text="Now Playing &amp; audio" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Play music or video in " /><Run Text="Spotify, Brave, Chrome, Edge, Firefox, or VLC" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=". The compact pill smoothly blows out with album artwork, a source badge, and a live audio waveform, and tucks away cleanly when playback stops." />
                 </TextBlock>
                 <Border Style="{StaticResource GuideImageFrameStyle}">
                     <Image Source="pack://application:,,,/Assets/Guide/guide-now-playing.png" Stretch="Uniform" />
@@ -196,28 +237,33 @@
                     <Run Text="If you pause Spotify and start a YouTube video, the compact pill switches automatically. When two or more media apps are open, chips appear at the top of the Now Playing card so you can jump between them." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
-                    <Run Text="Audio output switcher. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
-                    <Run Text="Click the headphones chip in the bottom-right corner of Now Playing to switch between speakers and headphones without leaving your current window." />
+                    <Run Text="Audio output &amp; microphone switchers. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Click the 🎧 Output or 🎙 Input chips at the bottom of Now Playing to switch speakers, headphones, or microphones without leaving your current window." />
                 </TextBlock>
 
-                <!-- 3. VOLUME HUD & SCROLL -->
-                <TextBlock x:Name="SecVolumeHud" Text="Volume HUD &amp; scroll" Style="{StaticResource GuideHeadingStyle}" />
+                <!-- 4. HUD PEEKS & PRIVACY -->
+                <TextBlock x:Name="SecVolumeHud" Text="HUD peeks &amp; privacy" Style="{StaticResource GuideHeadingStyle}" />
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
-                    <Run Text="Pressing keyboard volume keys, turning a headset wheel, or muting triggers a brief Volume HUD peek at the top of the screen that automatically tucks away after about 1.5 seconds." />
+                    <Run Text="Volume HUD &amp; scroll. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Hardware volume keys, headset wheels, or scrolling your mouse wheel over the pill adjust system volume with a brief spring-animated HUD peek." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
-                    <Run Text="Scroll directly on the pill. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
-                    <Run Text="Hover the compact pill and roll your mouse wheel up or down to change system volume in 4% steps (scrolling up while muted unmutes automatically)." />
+                    <Run Text="Mic &amp; webcam active indicator. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Whenever an app (Teams, Zoom, Discord, Camera, Sound Recorder, or a browser) actively uses your camera or microphone, the left pill dot switches to " /><Run Text="green (Cam in use)" FontWeight="SemiBold" Foreground="#FF4ADE80" /><Run Text=" or " /><Run Text="orange (Mic in use)" FontWeight="SemiBold" Foreground="#FFFB923C" /><Run Text=". Clicking the expanded badge jumps straight to the microphone switcher." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
-                    <Run Text="Laptop power peek. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
-                    <Run Text="On laptops, plugging in or unplugging power shows a brief charging/battery peek. Desktop PCs stay quiet." />
+                    <Run Text="Device connect / disconnect &amp; battery peeks. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Connecting or disconnecting Bluetooth headphones, USB mics, keyboards, mice, webcams, or USB drives shows a clean heads-up peek with a matching symbol. Laptops also show a brief charging/battery peek." />
                 </TextBlock>
 
-                <!-- 4. TEMPORARY FILE SHELF -->
-                <TextBlock x:Name="SecFileShelf" Text="Temporary File Shelf" Style="{StaticResource GuideHeadingStyle}" />
+                <!-- 5. TEMPORARY FILE SHELF & DOWNLOADS -->
+                <TextBlock x:Name="SecFileShelf" Text="File Shelf &amp; Downloads" Style="{StaticResource GuideHeadingStyle}" />
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
                     <Run Text="Drag one or multiple files (or folders) from File Explorer or your Desktop onto the top-center visor. The visor wakes and expands into the Shelf drop zone." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Downloads Watcher Peek. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="When a browser download finishes in your Windows Downloads folder (ignoring partial .crdownload / .part files), VisorTray briefly peeks with three quick actions: " /><Run Text="Add to Shelf" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=", " /><Run Text="Copy" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" (ready for Ctrl+V), and " /><Run Text="Open" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text="." />
                 </TextBlock>
                 <Border Style="{StaticResource GuideImageFrameStyle}">
                     <Image Source="pack://application:,,,/Assets/Guide/guide-shelf-clipboard.png" Stretch="Uniform" />
@@ -282,19 +328,23 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+Alt+Space" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
                         <TextBlock Grid.Row="0" Grid.Column="1" Text="Expand or collapse the visor from anywhere (customisable in Settings)." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
 
-                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+Alt+V" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Open the visor straight to Clipboard History (customisable in Settings)." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+Alt+K" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Open Omnisearch &amp; Quick Actions (apps, timers, calc, web search)." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
 
-                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Esc" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Collapse the expanded visor." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Ctrl+Alt+V" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Open the visor straight to Clipboard History (customisable in Settings)." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
 
-                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Mouse Wheel" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,0" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Scroll over the compact pill to adjust system volume." Style="{StaticResource GuideBodyStyle}" Margin="0" />
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Esc" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Collapse the expanded visor or Omnisearch." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Text="Mouse Wheel" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,0" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Text="Scroll over the compact pill to adjust system volume." Style="{StaticResource GuideBodyStyle}" Margin="0" />
                     </Grid>
                 </Border>
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
@@ -326,7 +376,7 @@
                     <Run Text="Everything stays on this computer. Settings live in " /><Run Text="%APPDATA%\VisorTray" FontFamily="Consolas, Segoe UI" Foreground="#FFF8FAFC" /><Run Text=", and staged shelf files and clipboard history live in " /><Run Text="%LOCALAPPDATA%\VisorTray" FontFamily="Consolas, Segoe UI" Foreground="#FFF8FAFC" /><Run Text="." />
                 </TextBlock>
                 <TextBlock Style="{StaticResource GuideBodyStyle}">
-                    <Run Text="If " /><Run Text="Check for Updates" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" is enabled, VisorTray quietly checks the public GitHub releases page for nova-jb-dev/VisorTray and shows a download banner in the system tray popout when a newer installer is available. No personal data is ever sent." />
+                    <Run Text="If " /><Run Text="Check for Updates" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" is enabled, VisorTray quietly checks the public GitHub releases page for nova-jb-dev/VisorTray (including a throttled re-check when you open the tray popout), displays a subtle " /><Run Text="green pulsing ring around the blue pill dot" FontWeight="SemiBold" Foreground="#FF4ADE80" /><Run Text=", and shows a download banner in the system tray popout when a newer installer is available. Local app indexing, calculator, timers, and mic/camera checks stay 100% offline — external browser navigation only happens when you explicitly run a web search action." />
                 </TextBlock>
 
             </StackPanel>

@@ -100,6 +100,8 @@ public sealed class PrivacyDeviceActivityEvaluatorTests
     [InlineData("MSTeams_8wekyb3d8bbwe", false, "Teams")]
     [InlineData("Microsoft.WindowsCamera_8wekyb3d8bbwe", false, "Camera")]
     [InlineData("Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe", false, "Sound Recorder")]
+    [InlineData("WindowsCamera", true, "Camera")]
+    [InlineData("SoundRec", true, "Sound Recorder")]
     [InlineData("5319275A.WhatsAppDesktop_cv1g1gvanyjgm", false, "WhatsApp")]
     [InlineData(@"C:#Tools#custom_recorder.exe", true, "Custom recorder")]
     public void ResolveFriendlyAppName_NormalizesPackagedAndNonPackagedKeys(

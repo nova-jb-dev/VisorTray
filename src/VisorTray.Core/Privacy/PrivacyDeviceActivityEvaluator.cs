@@ -105,7 +105,11 @@ public sealed record PrivacyActivitySnapshot(
 
         for (int i = 0; i < ActiveApps.Count; i++)
         {
-            if (!ActiveApps[i].Equals(other.ActiveApps[i]))
+            ActivePrivacyApp left = ActiveApps[i];
+            ActivePrivacyApp right = other.ActiveApps[i];
+            if (!string.Equals(left.DisplayName, right.DisplayName, StringComparison.OrdinalIgnoreCase) ||
+                left.UsesMicrophone != right.UsesMicrophone ||
+                left.UsesCamera != right.UsesCamera)
             {
                 return false;
             }
@@ -151,6 +155,7 @@ public static class PrivacyDeviceActivityEvaluator
         ["skypeapp"] = "Skype",
         ["windowscamera"] = "Camera",
         ["windowssoundrecorder"] = "Sound Recorder",
+        ["soundrec"] = "Sound Recorder",
         ["soundrecorder"] = "Sound Recorder",
         ["voicerecorder"] = "Sound Recorder",
         ["audacity"] = "Audacity",

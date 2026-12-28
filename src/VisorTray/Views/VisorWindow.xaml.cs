@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -8,18 +9,27 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using VisorTray.Core.Abstractions;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
 using VisorTray.Core.Physics;
 using VisorTray.Core.Settings;
+using VisorTray.Core.Shelf;
 using VisorTray.Core.Visor;
 using VisorTray.Native;
 using VisorTray.Services;
 using Brush = System.Windows.Media.Brush;
 using Button = System.Windows.Controls.Button;
 using Color = System.Windows.Media.Color;
+using DataFormats = System.Windows.DataFormats;
+using DataObject = System.Windows.DataObject;
+using DragDropEffects = System.Windows.DragDropEffects;
+using DragEventArgs = System.Windows.DragEventArgs;
+using Image = System.Windows.Controls.Image;
 using MediaColorConverter = System.Windows.Media.ColorConverter;
+using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using Orientation = System.Windows.Controls.Orientation;
+using Point = System.Windows.Point;
 
 namespace VisorTray.Views;
 
@@ -30,6 +40,7 @@ public partial class VisorWindow : Window
     private readonly SpringDamper _hudFillSpring = new(0.5, new SpringParameters(Stiffness: 420.0, Damping: 32.0, PositionTolerance: 0.002, VelocityTolerance: 0.002));
     private readonly DispatcherTimer _hoverLeaveTimer;
     private readonly DispatcherTimer _transientPeekTimer;
+    private readonly DispatcherTimer _dragLeaveTimer;
     private readonly DispatcherTimer _waveformTimer;
     private readonly DispatcherTimer _timelineTimer;
     private readonly Stopwatch _frameClock = new();
@@ -37,8 +48,15 @@ public partial class VisorWindow : Window
     private readonly TrackChangeDetector _trackChangeDetector = new();
     private readonly AudioWaveformSmoother _waveformSmoother = new();
     private readonly PowerStatusEvaluator _powerStatusEvaluator = new();
+    private readonly LocalFileShelfStore _shelfStore = new();
+    private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
 
     private VisorHudKind _activeHudKind = VisorHudKind.None;
+    private IReadOnlyList<ShelfItem> _shelfItems = Array.Empty<ShelfItem>();
+    private bool _isDraggingOut;
+    private Point _dragStartPoint;
+    private string[]? _pendingDragPaths;
+    private string? _shelfStatusFlash;
 
     private VisorSettings _settings;
     private HwndSource? _hwndSource;
@@ -106,6 +124,16 @@ public partial class VisorWindow : Window
             _stateMachine.SetTransientPeek(false);
             UpdateChromeForState(_stateMachine.CurrentState);
             SyncMediaTimers();
+        };
+
+        _dragLeaveTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(320)
+        };
+        _dragLeaveTimer.Tick += (_, _) =>
+        {
+            _dragLeaveTimer.Stop();
+            ShelfDropOverlay.Visibility = Visibility.Collapsed;
         };
 
         _waveformTimer = new DispatcherTimer(DispatcherPriority.Render)
@@ -180,6 +208,8 @@ public partial class VisorWindow : Window
         {
             _ = _mediaService.StartAsync();
         }
+
+        _ = RefreshShelfAsync();
 
         AnchorToPrimaryMonitor();
         UpdateCachedPillScreenRect();
@@ -319,6 +349,7 @@ public partial class VisorWindow : Window
         else
         {
             OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+            ShelfDropOverlay.Visibility = Visibility.Collapsed;
             if (state == VisorVisualState.Hidden)
             {
                 _transientPeekTimer.Stop();
@@ -596,7 +627,14 @@ public partial class VisorWindow : Window
             else
             {
                 HeaderPrimaryText.Text = "VisorTray";
-                StatusBadgeText.Text = "v0.1";
+                if (_settings.EnableFileShelf && _shelfItems.Count > 0)
+                {
+                    StatusBadgeText.Text = $"📎 {_shelfItems.Count}";
+                }
+                else
+                {
+                    StatusBadgeText.Text = "v0.1";
+                }
                 StatusBadge.Visibility = Visibility.Visible;
                 CollapseButton.Visibility = Visibility.Collapsed;
             }
@@ -1146,8 +1184,10 @@ public partial class VisorWindow : Window
             return;
         }
 
-        // When expanded and viewing the scrollable Output Device list, let the ScrollViewer handle the wheel
-        if (_stateMachine.IsPinnedExpanded && OutputDeviceOverlay.Visibility == Visibility.Visible)
+        // When expanded and viewing scrollable lists, let the ScrollViewer handle the wheel
+        if (_stateMachine.IsPinnedExpanded &&
+            (OutputDeviceOverlay.Visibility == Visibility.Visible ||
+             (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver)))
         {
             return;
         }
@@ -1258,6 +1298,521 @@ public partial class VisorWindow : Window
         OutputDeviceOverlay.Visibility = Visibility.Collapsed;
     }
 
+    // -------------------------------------------------------------------------
+    // Stage 4: Temporary File Shelf (Drag-in, Stage, Quick Actions, Native Drag-out)
+    // -------------------------------------------------------------------------
+
+    private void PillSurface_PreviewDragEnter(object sender, DragEventArgs e)
+    {
+        if (!_settings.EnableFileShelf || _isDraggingOut)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        string[] paths = ExtractDroppablePaths(e.Data);
+        if (paths.Length == 0)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        _dragLeaveTimer.Stop();
+        _hoverLeaveTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+
+        SelectTab(1);
+        _stateMachine.PinExpanded();
+        ShelfDropOverlay.Visibility = Visibility.Visible;
+
+        e.Effects = DragDropEffects.Copy;
+        e.Handled = true;
+    }
+
+    private void PillSurface_PreviewDragOver(object sender, DragEventArgs e)
+    {
+        if (!_settings.EnableFileShelf || _isDraggingOut)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        if (ExtractDroppablePaths(e.Data).Length > 0)
+        {
+            _dragLeaveTimer.Stop();
+            ShelfDropOverlay.Visibility = Visibility.Visible;
+            e.Effects = DragDropEffects.Copy;
+        }
+        else
+        {
+            e.Effects = DragDropEffects.None;
+        }
+
+        e.Handled = true;
+    }
+
+    private void PillSurface_PreviewDragLeave(object sender, DragEventArgs e)
+    {
+        if (_isDraggingOut)
+        {
+            return;
+        }
+
+        _dragLeaveTimer.Stop();
+        _dragLeaveTimer.Start();
+    }
+
+    private async void PillSurface_PreviewDrop(object sender, DragEventArgs e)
+    {
+        _dragLeaveTimer.Stop();
+        ShelfDropOverlay.Visibility = Visibility.Collapsed;
+
+        if (!_settings.EnableFileShelf || _isDraggingOut)
+        {
+            e.Handled = true;
+            return;
+        }
+
+        string[] paths = ExtractDroppablePaths(e.Data);
+        e.Handled = true;
+        if (paths.Length == 0)
+        {
+            return;
+        }
+
+        int stagedCount = 0;
+        string? lastError = null;
+
+        foreach (string path in paths)
+        {
+            try
+            {
+                await _shelfStore.StageFileAsync(path);
+                stagedCount++;
+            }
+            catch (Exception ex)
+            {
+                lastError = ex.Message;
+                CrashLogger.Log("FileShelf.Stage", ex);
+            }
+        }
+
+        _shelfStatusFlash = lastError is not null && stagedCount == 0
+            ? lastError
+            : stagedCount == 1
+                ? "Staged 1 item"
+                : $"Staged {stagedCount} items";
+
+        await RefreshShelfAsync();
+        SelectTab(1);
+        _stateMachine.PinExpanded();
+    }
+
+    private static string[] ExtractDroppablePaths(System.Windows.IDataObject data)
+    {
+        try
+        {
+            if (data.GetDataPresent(DataFormats.FileDrop) &&
+                data.GetData(DataFormats.FileDrop) is string[] files &&
+                files.Length > 0)
+            {
+                return files.Where(p => File.Exists(p) || Directory.Exists(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+
+            if (data.GetDataPresent(DataFormats.UnicodeText) &&
+                data.GetData(DataFormats.UnicodeText) is string text &&
+                Uri.TryCreate(text.Trim(), UriKind.Absolute, out Uri? uri) &&
+                uri.IsFile &&
+                (File.Exists(uri.LocalPath) || Directory.Exists(uri.LocalPath)))
+            {
+                return [uri.LocalPath];
+            }
+        }
+        catch
+        {
+            // Ignore malformed external drag payloads
+        }
+
+        return Array.Empty<string>();
+    }
+
+    private async Task RefreshShelfAsync()
+    {
+        try
+        {
+            _shelfItems = await _shelfStore.GetItemsAsync();
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("FileShelf.Load", ex);
+            _shelfItems = Array.Empty<ShelfItem>();
+        }
+
+        Dispatcher.Invoke(RenderShelfUi);
+    }
+
+    private void RenderShelfUi()
+    {
+        ShelfItemsPanel.Children.Clear();
+
+        int count = _shelfItems.Count;
+        long totalBytes = _shelfItems.Sum(i => i.SizeBytes);
+
+        if (count == 0)
+        {
+            ShelfSummaryText.Text = string.IsNullOrWhiteSpace(_shelfStatusFlash)
+                ? "· Empty"
+                : $"· {_shelfStatusFlash}";
+            ShelfEmptyState.Visibility = Visibility.Visible;
+            ShelfItemsScroller.Visibility = Visibility.Collapsed;
+            ShelfClearAllButton.Visibility = Visibility.Collapsed;
+            ShelfDragAllHandle.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            string itemLabel = count == 1 ? "1 item" : $"{count} items";
+            ShelfSummaryText.Text = $"· {itemLabel} · {LocalFileShelfStore.FormatFileSize(totalBytes)}";
+            ShelfEmptyState.Visibility = Visibility.Collapsed;
+            ShelfItemsScroller.Visibility = Visibility.Visible;
+            ShelfClearAllButton.Visibility = Visibility.Visible;
+
+            if (count > 1)
+            {
+                ShelfDragAllText.Text = $"⇪ Drag All ({count})";
+                ShelfDragAllHandle.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                ShelfDragAllHandle.Visibility = Visibility.Collapsed;
+            }
+
+            foreach (var item in _shelfItems)
+            {
+                ShelfItemsPanel.Children.Add(BuildShelfItemRow(item));
+            }
+        }
+
+        _shelfStatusFlash = null;
+
+        TabShelf.Content = count > 0 ? $"Shelf ({count})" : "File Shelf";
+        UpdateChromeForState(_stateMachine.CurrentState);
+    }
+
+    private UIElement BuildShelfItemRow(ShelfItem item)
+    {
+        var rowBorder = new Border
+        {
+            Background = ParseSoftBrush("#FFFFFF", 0x0C),
+            BorderBrush = ParseSoftBrush("#FFFFFF", 0x14),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(8, 5, 6, 5),
+            Margin = new Thickness(0, 0, 0, 5),
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = $"{item.DisplayName}\nDrag out to any app · Double-click to open"
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // drag grip
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // icon/thumb
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // name + size
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // action buttons
+
+        var grip = new TextBlock
+        {
+            Text = "⋮⋮",
+            FontSize = 11,
+            Foreground = (Brush)FindResource("VisorTextMutedBrush"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        Grid.SetColumn(grip, 0);
+
+        if (!_shelfIconCache.TryGetValue(item.StagedPath, out ImageSource? iconSource))
+        {
+            iconSource = ShellThumbnailService.LoadThumbnailOrIcon(item.StagedPath);
+            _shelfIconCache[item.StagedPath] = iconSource;
+        }
+
+        var thumbBorder = new Border
+        {
+            Width = 28,
+            Height = 28,
+            CornerRadius = new CornerRadius(6),
+            Background = ParseSoftBrush("#FFFFFF", 0x12),
+            ClipToBounds = true,
+            Margin = new Thickness(0, 0, 9, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        if (iconSource is not null)
+        {
+            thumbBorder.Child = new Image
+            {
+                Source = iconSource,
+                Stretch = Stretch.UniformToFill,
+                Width = 28,
+                Height = 28
+            };
+        }
+        else
+        {
+            thumbBorder.Child = new TextBlock
+            {
+                Text = Directory.Exists(item.StagedPath) ? "📁" : "📄",
+                FontSize = 13,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        Grid.SetColumn(thumbBorder, 1);
+
+        var metaStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        metaStack.Children.Add(new TextBlock
+        {
+            Text = item.DisplayName,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("VisorTextPrimaryBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        metaStack.Children.Add(new TextBlock
+        {
+            Text = Directory.Exists(item.StagedPath)
+                ? $"Folder · {LocalFileShelfStore.FormatFileSize(item.SizeBytes)}"
+                : LocalFileShelfStore.FormatFileSize(item.SizeBytes),
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = 10,
+            Foreground = (Brush)FindResource("VisorTextMutedBrush")
+        });
+        Grid.SetColumn(metaStack, 2);
+
+        var actions = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        actions.Children.Add(MakeShelfActionButton("↗", "Open", () => OpenShelfItem(item)));
+        actions.Children.Add(MakeShelfActionButton("📋", "Copy Path", () => CopyShelfItemPath(item)));
+        actions.Children.Add(MakeShelfActionButton("📁", "Reveal in Explorer", () => RevealShelfItem(item)));
+        actions.Children.Add(MakeShelfActionButton("✕", "Remove from Shelf", () => _ = RemoveShelfItemAsync(item)));
+        Grid.SetColumn(actions, 3);
+
+        grid.Children.Add(grip);
+        grid.Children.Add(thumbBorder);
+        grid.Children.Add(metaStack);
+        grid.Children.Add(actions);
+        rowBorder.Child = grid;
+
+        rowBorder.MouseEnter += (_, _) => rowBorder.Background = ParseSoftBrush("#38BDF8", 0x18);
+        rowBorder.MouseLeave += (_, _) => rowBorder.Background = ParseSoftBrush("#FFFFFF", 0x0C);
+
+        rowBorder.PreviewMouseLeftButtonDown += (_, args) =>
+        {
+            if (IsClickInsideButton(args.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (args.ClickCount == 2)
+            {
+                OpenShelfItem(item);
+                args.Handled = true;
+                return;
+            }
+
+            _dragStartPoint = args.GetPosition(this);
+            _pendingDragPaths = [item.StagedPath];
+        };
+
+        rowBorder.PreviewMouseMove += (_, args) =>
+        {
+            TryStartNativeDragOut(rowBorder, args);
+        };
+
+        rowBorder.PreviewMouseLeftButtonUp += (_, _) => _pendingDragPaths = null;
+
+        return rowBorder;
+    }
+
+    private Button MakeShelfActionButton(string glyph, string tooltip, Action onClick)
+    {
+        var btn = new Button
+        {
+            Style = (Style)FindResource("VisorTransportButtonStyle"),
+            Width = 24,
+            Height = 24,
+            ToolTip = tooltip,
+            Content = new TextBlock { Text = glyph, FontSize = 11 }
+        };
+        btn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            onClick();
+        };
+        return btn;
+    }
+
+    private static bool IsClickInsideButton(DependencyObject? source)
+    {
+        while (source is not null)
+        {
+            if (source is Button)
+            {
+                return true;
+            }
+
+            source = VisualTreeHelper.GetParent(source);
+        }
+
+        return false;
+    }
+
+    private void ShelfDragAll_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _dragStartPoint = e.GetPosition(this);
+        _pendingDragPaths = _shelfItems
+            .Select(i => i.StagedPath)
+            .Where(p => File.Exists(p) || Directory.Exists(p))
+            .ToArray();
+    }
+
+    private void ShelfDragAll_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _pendingDragPaths = null;
+            return;
+        }
+
+        TryStartNativeDragOut(ShelfDragAllHandle, e);
+    }
+
+    private void TryStartNativeDragOut(DependencyObject dragSource, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed ||
+            _isDraggingOut ||
+            _pendingDragPaths is null ||
+            _pendingDragPaths.Length == 0)
+        {
+            return;
+        }
+
+        Point current = e.GetPosition(this);
+        if (Math.Abs(current.X - _dragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - _dragStartPoint.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        string[] pathsToDrag = _pendingDragPaths
+            .Where(p => File.Exists(p) || Directory.Exists(p))
+            .ToArray();
+        _pendingDragPaths = null;
+
+        if (pathsToDrag.Length == 0)
+        {
+            return;
+        }
+
+        var dropList = new StringCollection();
+        dropList.AddRange(pathsToDrag);
+
+        var dataObject = new DataObject();
+        dataObject.SetFileDropList(dropList);
+
+        _isDraggingOut = true;
+        _dismissHookService?.SetArmed(false);
+        try
+        {
+            DragDrop.DoDragDrop(dragSource, dataObject, DragDropEffects.Copy);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("FileShelf.DragOut", ex);
+        }
+        finally
+        {
+            _isDraggingOut = false;
+            _dismissHookService?.SetArmed(_stateMachine.CurrentState == VisorVisualState.Expanded);
+        }
+    }
+
+    private void OpenShelfItem(ShelfItem item)
+    {
+        try
+        {
+            if (File.Exists(item.StagedPath) || Directory.Exists(item.StagedPath))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = item.StagedPath,
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("FileShelf.Open", ex);
+        }
+    }
+
+    private void CopyShelfItemPath(ShelfItem item)
+    {
+        try
+        {
+            System.Windows.Clipboard.SetText(item.StagedPath);
+            ShelfSummaryText.Text = "· Path copied";
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("FileShelf.CopyPath", ex);
+        }
+    }
+
+    private static void RevealShelfItem(ShelfItem item)
+    {
+        try
+        {
+            string target = item.StagedPath;
+            if (File.Exists(target) || Directory.Exists(target))
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = $"/select,\"{target}\"",
+                    UseShellExecute = true
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("FileShelf.Reveal", ex);
+        }
+    }
+
+    private async Task RemoveShelfItemAsync(ShelfItem item)
+    {
+        _shelfIconCache.Remove(item.StagedPath);
+        await _shelfStore.RemoveAsync(item.Id);
+        await RefreshShelfAsync();
+    }
+
+    private async void ShelfClearAllButton_Click(object sender, RoutedEventArgs e)
+    {
+        _shelfIconCache.Clear();
+        await _shelfStore.ClearAsync();
+        _shelfStatusFlash = "Shelf cleared";
+        await RefreshShelfAsync();
+    }
+
     private void TabButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out int index))
@@ -1286,17 +1841,25 @@ public partial class VisorWindow : Window
         if (_activeTabIndex == 0)
         {
             NowPlayingCard.Visibility = Visibility.Visible;
+            FileShelfCard.Visibility = Visibility.Collapsed;
             PlaceholderCard.Visibility = Visibility.Collapsed;
             RefreshAudioUi();
             UpdateTimelineUi();
         }
+        else if (_activeTabIndex == 1)
+        {
+            NowPlayingCard.Visibility = Visibility.Collapsed;
+            FileShelfCard.Visibility = Visibility.Visible;
+            PlaceholderCard.Visibility = Visibility.Collapsed;
+            RenderShelfUi();
+        }
         else
         {
             NowPlayingCard.Visibility = Visibility.Collapsed;
+            FileShelfCard.Visibility = Visibility.Collapsed;
             PlaceholderCard.Visibility = Visibility.Visible;
             (TabTitleText.Text, TabDescriptionText.Text) = _activeTabIndex switch
             {
-                1 => ("Temporary File Shelf", "Stage 4 will let you drag files onto the visor to hold them across apps and drag them straight back out into Outlook, Teams, or browsers."),
                 2 => ("Clipboard History", "Stage 5 will index text, screenshots, colour codes, and files locally in SQLite with instant search, pinning, and password-manager privacy."),
                 3 => ("Outlook Calendar", "Stage 6 will read today's meetings locally from Classic Outlook (zero network calls) with countdown badges and one-click Join links."),
                 _ => ("VisorTray", string.Empty)
@@ -1311,6 +1874,7 @@ public partial class VisorWindow : Window
         StopAnimationLoop();
         _hoverLeaveTimer.Stop();
         _transientPeekTimer.Stop();
+        _dragLeaveTimer.Stop();
         _waveformTimer.Stop();
         _timelineTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;

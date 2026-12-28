@@ -24,10 +24,15 @@
                 BorderThickness="1,0,1,1"
                 CornerRadius="0,0,17,17"
                 ClipToBounds="True"
+                AllowDrop="True"
                 MouseEnter="PillSurface_MouseEnter"
                 MouseLeave="PillSurface_MouseLeave"
                 MouseLeftButtonDown="PillSurface_MouseLeftButtonDown"
-                PreviewMouseWheel="PillSurface_PreviewMouseWheel">
+                PreviewMouseWheel="PillSurface_PreviewMouseWheel"
+                PreviewDragEnter="PillSurface_PreviewDragEnter"
+                PreviewDragOver="PillSurface_PreviewDragOver"
+                PreviewDragLeave="PillSurface_PreviewDragLeave"
+                PreviewDrop="PillSurface_PreviewDrop">
             <Border.Effect>
                 <DropShadowEffect Color="#000000"
                                   BlurRadius="18"
@@ -521,7 +526,111 @@
                                 </Grid>
                             </Border>
 
-                            <!-- TABS 1..3: Placeholder cards for Stages 4-6 -->
+                            <!-- TAB 1: TEMPORARY FILE SHELF -->
+                            <Border x:Name="FileShelfCard"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource VisorCardBrush}"
+                                    BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="12,9">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Shelf header bar: count + Drag All + Clear All -->
+                                    <Grid Grid.Row="0" Margin="0,0,0,7">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="File Shelf"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock x:Name="ShelfSummaryText"
+                                                       Text="· Empty"
+                                                       Margin="6,0,0,0"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border x:Name="ShelfDragAllHandle"
+                                                    Visibility="Collapsed"
+                                                    Background="#2238BDF8"
+                                                    BorderBrush="#5538BDF8"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="8,3"
+                                                    Margin="0,0,6,0"
+                                                    Cursor="Hand"
+                                                    ToolTip="Drag all staged files into another app"
+                                                    PreviewMouseLeftButtonDown="ShelfDragAll_PreviewMouseLeftButtonDown"
+                                                    PreviewMouseMove="ShelfDragAll_PreviewMouseMove">
+                                                <TextBlock x:Name="ShelfDragAllText"
+                                                           Text="⇪ Drag All"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource VisorAccentBrush}" />
+                                            </Border>
+
+                                            <Button x:Name="ShelfClearAllButton"
+                                                    Content="Clear All"
+                                                    Visibility="Collapsed"
+                                                    Style="{StaticResource VisorPillChipButtonStyle}"
+                                                    Padding="8,3"
+                                                    FontSize="10.5"
+                                                    Click="ShelfClearAllButton_Click" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Empty drop hint -->
+                                    <Border x:Name="ShelfEmptyState"
+                                            Grid.Row="1"
+                                            BorderBrush="#3338BDF8"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Background="#0A38BDF8"
+                                            Padding="12">
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock Text="Drop files here to hold across apps"
+                                                       HorizontalAlignment="Center"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                            <TextBlock Text="Originals stay untouched · Drag items straight out into Outlook, Teams, Explorer, or browsers"
+                                                       Margin="0,4,0,0"
+                                                       HorizontalAlignment="Center"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Populated shelf items list -->
+                                    <ScrollViewer x:Name="ShelfItemsScroller"
+                                                  Grid.Row="1"
+                                                  Visibility="Collapsed"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="ShelfItemsPanel" />
+                                    </ScrollViewer>
+                                </Grid>
+                            </Border>
+
+                            <!-- TABS 2..3: Placeholder cards for Stages 5-6 -->
                             <Border x:Name="PlaceholderCard"
                                     Visibility="Collapsed"
                                     Background="{StaticResource VisorCardBrush}"
@@ -536,7 +645,7 @@
                                     </Grid.RowDefinitions>
                                     <TextBlock x:Name="TabTitleText"
                                                Grid.Row="0"
-                                               Text="Temporary File Shelf"
+                                               Text="Clipboard History"
                                                FontFamily="Segoe UI Variable Text, Segoe UI"
                                                FontSize="13"
                                                FontWeight="SemiBold"
@@ -549,6 +658,30 @@
                                                FontSize="11.5"
                                                Foreground="{StaticResource VisorTextSecondaryBrush}" />
                                 </Grid>
+                            </Border>
+
+                            <!-- Active drag-over drop target highlight overlay -->
+                            <Border x:Name="ShelfDropOverlay"
+                                    Visibility="Collapsed"
+                                    Background="#E80D1829"
+                                    BorderBrush="{StaticResource VisorAccentBrush}"
+                                    BorderThickness="2"
+                                    CornerRadius="12"
+                                    IsHitTestVisible="False">
+                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <TextBlock Text="📥  Drop to stage on VisorTray Shelf"
+                                               HorizontalAlignment="Center"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource VisorAccentBrush}" />
+                                    <TextBlock Text="Originals remain untouched in their current location"
+                                               Margin="0,4,0,0"
+                                               HorizontalAlignment="Center"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="11"
+                                               Foreground="{StaticResource VisorTextSecondaryBrush}" />
+                                </StackPanel>
                             </Border>
                         </Grid>
 

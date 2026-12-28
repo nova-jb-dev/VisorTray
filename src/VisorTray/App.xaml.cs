@@ -28,6 +28,7 @@ public partial class App : Application
     private System.Windows.Forms.ToolStripMenuItem? _nowPlayingItem;
     private System.Windows.Forms.ToolStripMenuItem? _volumeHudItem;
     private System.Windows.Forms.ToolStripMenuItem? _chargingPeekItem;
+    private System.Windows.Forms.ToolStripMenuItem? _fileShelfItem;
     private System.Windows.Forms.ToolStripMenuItem? _toggleHideItem;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -123,6 +124,7 @@ public partial class App : Application
         _nowPlayingItem = new System.Windows.Forms.ToolStripMenuItem("Now Playing Module", null, (_, _) => UpdateSettings(s => s.EnableNowPlaying = !s.EnableNowPlaying));
         _volumeHudItem = new System.Windows.Forms.ToolStripMenuItem("Volume HUD Peek", null, (_, _) => UpdateSettings(s => s.EnableVolumeHud = !s.EnableVolumeHud));
         _chargingPeekItem = new System.Windows.Forms.ToolStripMenuItem("Charging / Battery Peek", null, (_, _) => UpdateSettings(s => s.EnableChargingPeek = !s.EnableChargingPeek));
+        _fileShelfItem = new System.Windows.Forms.ToolStripMenuItem("Temporary File Shelf", null, (_, _) => UpdateSettings(s => s.EnableFileShelf = !s.EnableFileShelf));
 
         menu.Items.Add(_reduceMotionItem);
         menu.Items.Add(_fullscreenHideItem);
@@ -130,6 +132,7 @@ public partial class App : Application
         menu.Items.Add(_nowPlayingItem);
         menu.Items.Add(_volumeHudItem);
         menu.Items.Add(_chargingPeekItem);
+        menu.Items.Add(_fileShelfItem);
 
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("⚙  VisorTray Settings (Stage 7)", null, (_, _) => OpenSettingsFolder());
@@ -180,6 +183,7 @@ public partial class App : Application
         if (_nowPlayingItem is not null) _nowPlayingItem.Checked = _settings.EnableNowPlaying;
         if (_volumeHudItem is not null) _volumeHudItem.Checked = _settings.EnableVolumeHud;
         if (_chargingPeekItem is not null) _chargingPeekItem.Checked = _settings.EnableChargingPeek;
+        if (_fileShelfItem is not null) _fileShelfItem.Checked = _settings.EnableFileShelf;
         if (_toggleHideItem is not null && _visorWindow is not null)
         {
             _toggleHideItem.Checked = _visorWindow.IsManuallyHidden;

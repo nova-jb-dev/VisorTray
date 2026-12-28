@@ -3,10 +3,69 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-        <SolidColorBrush x:Key="VisorSurfaceBrush" Color="#EE0D1017" />
-        <SolidColorBrush x:Key="VisorBorderBrush" Color="#33FFFFFF" />
+        <SolidColorBrush x:Key="VisorSurfaceBrush" Color="#F20B0E14" />
+        <SolidColorBrush x:Key="VisorCardBrush" Color="#FF131823" />
+        <SolidColorBrush x:Key="VisorBorderBrush" Color="#2EFFFFFF" />
+        <SolidColorBrush x:Key="VisorSubtleBorderBrush" Color="#1AFFFFFF" />
         <SolidColorBrush x:Key="VisorAccentBrush" Color="#38BDF8" />
+        <SolidColorBrush x:Key="VisorAccentSoftBrush" Color="#2238BDF8" />
         <SolidColorBrush x:Key="VisorTextPrimaryBrush" Color="#F8FAFC" />
-        <SolidColorBrush x:Key="VisorTextMutedBrush" Color="#94A3B8" />
+        <SolidColorBrush x:Key="VisorTextSecondaryBrush" Color="#CBD5E1" />
+        <SolidColorBrush x:Key="VisorTextMutedBrush" Color="#64748B" />
+
+        <Style x:Key="VisorTabButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource VisorTextMutedBrush}" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Padding" Value="10,5" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="TabBg"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="TabBg" Property="Background" Value="#14FFFFFF" />
+                                <Setter Property="Foreground" Value="{StaticResource VisorTextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="VisorCloseButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource VisorTextMutedBrush}" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="BtnBg"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="11">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BtnBg" Property="Background" Value="#22FFFFFF" />
+                                <Setter Property="Foreground" Value="{StaticResource VisorTextPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

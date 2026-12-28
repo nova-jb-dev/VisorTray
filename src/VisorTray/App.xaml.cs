@@ -15,8 +15,17 @@ public partial class App : Application
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private VisorWindow? _visorWindow;
     private SettingsStore? _settingsStore;
-    private VisorSettings? _settings;
+    private VisorSettings _settings = new();
     private bool _isShuttingDown;
+
+    private System.Windows.Forms.ToolStripMenuItem? _flushStyleItem;
+    private System.Windows.Forms.ToolStripMenuItem? _floatingStyleItem;
+    private System.Windows.Forms.ToolStripMenuItem? _compactIdleItem;
+    private System.Windows.Forms.ToolStripMenuItem? _autoHideIdleItem;
+    private System.Windows.Forms.ToolStripMenuItem? _reduceMotionItem;
+    private System.Windows.Forms.ToolStripMenuItem? _fullscreenHideItem;
+    private System.Windows.Forms.ToolStripMenuItem? _captureExcludeItem;
+    private System.Windows.Forms.ToolStripMenuItem? _toggleHideItem;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -39,15 +48,15 @@ public partial class App : Application
         _settingsStore = new SettingsStore();
         _settings = _settingsStore.Load();
 
-        // Ensure settings file is created on first run for easy verification
         if (!File.Exists(_settingsStore.FilePath))
         {
             _settingsStore.Save(_settings);
         }
 
-        SetupTrayIcon();
-
         _visorWindow = new VisorWindow(_settings);
+        _visorWindow.VisualStateChanged += (_, _) => SyncTrayMenuChecks();
+
+        SetupTrayIcon();
         _visorWindow.Show();
     }
 
@@ -82,10 +91,44 @@ public partial class App : Application
     private void SetupTrayIcon()
     {
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Toggle Visor Pill", null, (_, _) => ToggleVisorVisibility());
+
+        menu.Items.Add($"Expand / Collapse Visor ({_settings.ToggleHotkey})", null, (_, _) => _visorWindow?.TogglePinnedExpanded());
+
+        _toggleHideItem = new System.Windows.Forms.ToolStripMenuItem("Hide Visor");
+        _toggleHideItem.Click += (_, _) => _visorWindow?.ToggleManualVisibility();
+        menu.Items.Add(_toggleHideItem);
+
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+
+        var styleMenu = new System.Windows.Forms.ToolStripMenuItem("Appearance Style");
+        _flushStyleItem = new System.Windows.Forms.ToolStripMenuItem("Flush Top-Edge", null, (_, _) => UpdateSettings(s => s.Style = VisorStyle.FlushTopEdge));
+        _floatingStyleItem = new System.Windows.Forms.ToolStripMenuItem("Floating Capsule", null, (_, _) => UpdateSettings(s => s.Style = VisorStyle.FloatingCapsule));
+        styleMenu.DropDownItems.Add(_flushStyleItem);
+        styleMenu.DropDownItems.Add(_floatingStyleItem);
+        menu.Items.Add(styleMenu);
+
+        var idleMenu = new System.Windows.Forms.ToolStripMenuItem("Idle Mode");
+        _compactIdleItem = new System.Windows.Forms.ToolStripMenuItem("Compact Pill", null, (_, _) => UpdateSettings(s => s.IdleMode = VisorIdleMode.CompactPill));
+        _autoHideIdleItem = new System.Windows.Forms.ToolStripMenuItem("Auto-Hide Edge Strip", null, (_, _) => UpdateSettings(s => s.IdleMode = VisorIdleMode.AutoHideEdgeStrip));
+        idleMenu.DropDownItems.Add(_compactIdleItem);
+        idleMenu.DropDownItems.Add(_autoHideIdleItem);
+        menu.Items.Add(idleMenu);
+
+        _reduceMotionItem = new System.Windows.Forms.ToolStripMenuItem("Reduce Motion", null, (_, _) => UpdateSettings(s => s.ReduceMotion = !s.ReduceMotion));
+        _fullscreenHideItem = new System.Windows.Forms.ToolStripMenuItem("Auto-Hide in Fullscreen", null, (_, _) => UpdateSettings(s => s.HideInFullscreen = !s.HideInFullscreen));
+        _captureExcludeItem = new System.Windows.Forms.ToolStripMenuItem("Exclude from Screen Capture", null, (_, _) => UpdateSettings(s => s.ExcludeFromScreenCapture = !s.ExcludeFromScreenCapture));
+
+        menu.Items.Add(_reduceMotionItem);
+        menu.Items.Add(_fullscreenHideItem);
+        menu.Items.Add(_captureExcludeItem);
+
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("⚙  VisorTray Settings (Stage 7)", null, (_, _) => OpenSettingsFolder());
         menu.Items.Add("Open Data Folder", null, (_, _) => OpenSettingsFolder());
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit VisorTray", null, (_, _) => ShutdownApp());
+
+        SyncTrayMenuChecks();
 
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
@@ -95,24 +138,39 @@ public partial class App : Application
             Visible = true
         };
 
-        _trayIcon.DoubleClick += (_, _) => ToggleVisorVisibility();
+        // Single left-click opens the tray menu directly (same UX for quick cogwheel / settings access)
+        _trayIcon.MouseUp += (_, args) =>
+        {
+            if (args.Button == System.Windows.Forms.MouseButtons.Left)
+            {
+                var showContextMenu = typeof(System.Windows.Forms.NotifyIcon).GetMethod(
+                    "ShowContextMenu",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                showContextMenu?.Invoke(_trayIcon, null);
+            }
+        };
     }
 
-    private void ToggleVisorVisibility()
+    private void UpdateSettings(Action<VisorSettings> mutate)
     {
-        if (_visorWindow is null)
-        {
-            return;
-        }
+        mutate(_settings);
+        _settingsStore?.Save(_settings);
+        _visorWindow?.ApplySettings(_settings);
+        SyncTrayMenuChecks();
+    }
 
-        if (_visorWindow.IsVisible)
+    private void SyncTrayMenuChecks()
+    {
+        if (_flushStyleItem is not null) _flushStyleItem.Checked = _settings.Style == VisorStyle.FlushTopEdge;
+        if (_floatingStyleItem is not null) _floatingStyleItem.Checked = _settings.Style == VisorStyle.FloatingCapsule;
+        if (_compactIdleItem is not null) _compactIdleItem.Checked = _settings.IdleMode == VisorIdleMode.CompactPill;
+        if (_autoHideIdleItem is not null) _autoHideIdleItem.Checked = _settings.IdleMode == VisorIdleMode.AutoHideEdgeStrip;
+        if (_reduceMotionItem is not null) _reduceMotionItem.Checked = _settings.ReduceMotion;
+        if (_fullscreenHideItem is not null) _fullscreenHideItem.Checked = _settings.HideInFullscreen;
+        if (_captureExcludeItem is not null) _captureExcludeItem.Checked = _settings.ExcludeFromScreenCapture;
+        if (_toggleHideItem is not null && _visorWindow is not null)
         {
-            _visorWindow.Hide();
-        }
-        else
-        {
-            _visorWindow.PositionTopCenter();
-            _visorWindow.Show();
+            _toggleHideItem.Checked = _visorWindow.IsManuallyHidden;
         }
     }
 

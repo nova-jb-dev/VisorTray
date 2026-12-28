@@ -4,13 +4,112 @@ namespace VisorTray.Native;
 
 internal static class NativeMethods
 {
+    public const int GwlStyle = -16;
     public const int GwlExStyle = -20;
-    public const nint WsExToolWindow = 0x00000080;
+
+    public const nint WsCaption = 0x00C00000;
+    public const nint WsThickFrame = 0x00040000;
+
     public const nint WsExTopMost = 0x00000008;
+    public const nint WsExToolWindow = 0x00000080;
     public const nint WsExNoActivate = 0x08000000;
+
+    public const int WmMouseActivate = 0x0021;
+    public const int MaNoActivate = 3;
+
+    public const int WmNcHitTest = 0x0084;
+    public const nint HtTransparent = -1;
+    public const nint HtClient = 1;
+
+    public const int WmDpiChanged = 0x02E0;
+    public const int WmHotkey = 0x0312;
 
     public const uint WdaNone = 0x00000000;
     public const uint WdaExcludeFromCapture = 0x00000011;
+
+    public const uint MonitorDefaultToPrimary = 1;
+    public const uint MonitorDefaultToNearest = 2;
+    public const int MdtEffectiveDpi = 0;
+
+    public static readonly nint HwndTopMost = new(-1);
+    public const uint SwpNoSize = 0x0001;
+    public const uint SwpNoActivate = 0x0010;
+    public const uint SwpNoOwnerZOrder = 0x0200;
+
+    public const int WhKeyboardLl = 13;
+    public const int WhMouseLl = 14;
+    public const int WmKeyDown = 0x0100;
+    public const int WmSysKeyDown = 0x0104;
+    public const int WmLButtonDown = 0x0201;
+    public const int WmRButtonDown = 0x0204;
+    public const int WmMButtonDown = 0x0207;
+    public const uint VkEscape = 0x1B;
+
+    public delegate nint LowLevelHookProc(int nCode, nint wParam, nint lParam);
+
+    public enum QueryUserNotificationState
+    {
+        NotPresent = 1,
+        Busy = 2,
+        RunningD3DFullScreen = 3,
+        PresentationMode = 4,
+        AcceptsNotifications = 5,
+        QuietTime = 6,
+        App = 7
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct RECT
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+
+        public int Width => Right - Left;
+        public int Height => Bottom - Top;
+
+        public bool Contains(int x, int y) =>
+            Width > 0 && Height > 0 &&
+            x >= Left && x <= Right &&
+            y >= Top && y <= Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor;
+        public RECT rcWork;
+        public uint dwFlags;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MSLLHOOKSTRUCT
+    {
+        public POINT pt;
+        public uint mouseData;
+        public uint flags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KBDLLHOOKSTRUCT
+    {
+        public uint vkCode;
+        public uint scanCode;
+        public uint flags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
 
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern nint GetWindowLongPtr64(nint hWnd, int nIndex);
@@ -28,11 +127,84 @@ internal static class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetWindowDisplayAffinity(nint hWnd, uint dwAffinity);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowPos(
+        nint hWnd,
+        nint hWndInsertAfter,
+        int x,
+        int y,
+        int cx,
+        int cy,
+        uint uFlags);
+
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    public static extern nint MonitorFromWindow(nint hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetMonitorInfoW(nint hMonitor, ref MONITORINFO lpmi);
+
+    [DllImport("shcore.dll")]
+    public static extern int GetDpiForMonitor(nint hmonitor, int dpiType, out uint dpiX, out uint dpiY);
+
+    [DllImport("shell32.dll")]
+    public static extern int SHQueryUserNotificationState(out QueryUserNotificationState pquns);
+
+    [DllImport("user32.dll")]
+    public static extern nint GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsWindowVisible(nint hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsIconic(nint hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetClassNameW(nint hWnd, char[] lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RegisterHotKey(nint hWnd, int id, uint fsModifiers, uint vk);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnregisterHotKey(nint hWnd, int id);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern nint SetWindowsHookExW(int idHook, LowLevelHookProc lpfn, nint hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWindowsHookEx(nint hhk);
+
+    [DllImport("user32.dll")]
+    public static extern nint CallNextHookEx(nint hhk, int nCode, nint wParam, nint lParam);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern nint GetModuleHandleW(string? lpModuleName);
+
     public static nint GetWindowLongPtr(nint hWnd, int nIndex) =>
         IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : GetWindowLong32(hWnd, nIndex);
 
     public static nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong) =>
         IntPtr.Size == 8 ? SetWindowLongPtr64(hWnd, nIndex, dwNewLong) : SetWindowLong32(hWnd, nIndex, (int)dwNewLong);
+
+    public static string GetWindowClassName(nint hWnd)
+    {
+        char[] buffer = new char[256];
+        int length = GetClassNameW(hWnd, buffer, buffer.Length);
+        return length > 0 ? new string(buffer, 0, length) : string.Empty;
+    }
 
     public static void ApplyVisorWindowStyles(nint hwnd, bool excludeFromCapture)
     {
@@ -40,9 +212,61 @@ internal static class NativeMethods
         exStyle |= WsExToolWindow | WsExTopMost | WsExNoActivate;
         SetWindowLongPtr(hwnd, GwlExStyle, exStyle);
 
-        if (excludeFromCapture)
+        SetCaptureExclusion(hwnd, excludeFromCapture);
+    }
+
+    public static void SetCaptureExclusion(nint hwnd, bool excludeFromCapture)
+    {
+        if (hwnd == 0)
         {
-            SetWindowDisplayAffinity(hwnd, WdaExcludeFromCapture);
+            return;
         }
+
+        SetWindowDisplayAffinity(hwnd, excludeFromCapture ? WdaExcludeFromCapture : WdaNone);
+    }
+
+    public static bool TryGetPrimaryMonitor(out RECT boundsPx, out double scaleX, out double scaleY)
+    {
+        scaleX = 1.0;
+        scaleY = 1.0;
+        boundsPx = default;
+
+        nint hMonitor = MonitorFromPoint(new POINT { X = 0, Y = 0 }, MonitorDefaultToPrimary);
+        if (hMonitor == 0)
+        {
+            return false;
+        }
+
+        var info = new MONITORINFO { cbSize = Marshal.SizeOf<MONITORINFO>() };
+        if (!GetMonitorInfoW(hMonitor, ref info))
+        {
+            return false;
+        }
+
+        boundsPx = info.rcMonitor;
+
+        try
+        {
+            if (GetDpiForMonitor(hMonitor, MdtEffectiveDpi, out uint dpiX, out uint dpiY) == 0 && dpiX > 0 && dpiY > 0)
+            {
+                scaleX = dpiX / 96.0;
+                scaleY = dpiY / 96.0;
+            }
+        }
+        catch
+        {
+            scaleX = 1.0;
+            scaleY = 1.0;
+        }
+
+        return true;
+    }
+
+    public static (int X, int Y) UnpackSignedCoordinates(nint lParam)
+    {
+        long raw = lParam.ToInt64();
+        int x = unchecked((short)(raw & 0xFFFF));
+        int y = unchecked((short)((raw >> 16) & 0xFFFF));
+        return (x, y);
     }
 }

@@ -1,0 +1,138 @@
+using VisorTray.Core.Settings;
+
+namespace VisorTray.Core.Visor;
+
+public enum VisorVisualState
+{
+    Hidden,
+    EdgeStrip,
+    Compact,
+    Peek,
+    Expanded
+}
+
+public readonly record struct VisorRect(double X, double Y, double Width, double Height)
+{
+    public bool Contains(double x, double y) =>
+        Width > 0 && Height > 0 &&
+        x >= X && x <= X + Width &&
+        y >= Y && y <= Y + Height;
+}
+
+public readonly record struct VisorTargetMetrics(
+    double Width,
+    double Height,
+    double TopOffset,
+    double CornerRadiusTop,
+    double CornerRadiusBottom,
+    double Opacity,
+    double ExpandedContentOpacity);
+
+public readonly record struct VisorFrameState(
+    double Width,
+    double Height,
+    double TopOffset,
+    double CornerRadiusTop,
+    double CornerRadiusBottom,
+    double Opacity,
+    double ExpandedContentOpacity,
+    VisorRect InteractiveRect);
+
+public static class VisorLayoutCalculator
+{
+    public const double CanvasWidth = 640.0;
+    public const double CanvasHeight = 320.0;
+
+    public const double FloatingTopMargin = 8.0;
+
+    public const double EdgeStripWidth = 148.0;
+    public const double EdgeStripHeight = 6.0;
+
+    public const double CompactWidth = 224.0;
+    public const double CompactHeight = 34.0;
+
+    public const double PeekWidth = 316.0;
+    public const double PeekHeight = 44.0;
+
+    public const double ExpandedWidth = 468.0;
+    public const double ExpandedHeight = 224.0;
+
+    public static VisorTargetMetrics GetTargetMetrics(VisorVisualState state, VisorStyle style)
+    {
+        bool floating = style == VisorStyle.FloatingCapsule;
+
+        return state switch
+        {
+            VisorVisualState.Hidden => new VisorTargetMetrics(
+                Width: 120.0,
+                Height: 0.0,
+                TopOffset: 0.0,
+                CornerRadiusTop: floating ? 12.0 : 0.0,
+                CornerRadiusBottom: 12.0,
+                Opacity: 0.0,
+                ExpandedContentOpacity: 0.0),
+
+            VisorVisualState.EdgeStrip => new VisorTargetMetrics(
+                Width: EdgeStripWidth,
+                Height: EdgeStripHeight,
+                TopOffset: 0.0,
+                CornerRadiusTop: 0.0,
+                CornerRadiusBottom: 5.0,
+                Opacity: 0.85,
+                ExpandedContentOpacity: 0.0),
+
+            VisorVisualState.Compact => new VisorTargetMetrics(
+                Width: CompactWidth,
+                Height: CompactHeight,
+                TopOffset: floating ? FloatingTopMargin : 0.0,
+                CornerRadiusTop: floating ? 17.0 : 0.0,
+                CornerRadiusBottom: 17.0,
+                Opacity: 1.0,
+                ExpandedContentOpacity: 0.0),
+
+            VisorVisualState.Peek => new VisorTargetMetrics(
+                Width: PeekWidth,
+                Height: PeekHeight,
+                TopOffset: floating ? FloatingTopMargin : 0.0,
+                CornerRadiusTop: floating ? 20.0 : 0.0,
+                CornerRadiusBottom: 20.0,
+                Opacity: 1.0,
+                ExpandedContentOpacity: 0.0),
+
+            VisorVisualState.Expanded => new VisorTargetMetrics(
+                Width: ExpandedWidth,
+                Height: ExpandedHeight,
+                TopOffset: floating ? FloatingTopMargin : 0.0,
+                CornerRadiusTop: floating ? 22.0 : 0.0,
+                CornerRadiusBottom: 24.0,
+                Opacity: 1.0,
+                ExpandedContentOpacity: 1.0),
+
+            _ => GetTargetMetrics(VisorVisualState.Compact, style)
+        };
+    }
+
+    public static VisorRect ComputeInteractiveRect(
+        double pillWidth,
+        double pillHeight,
+        double topOffset,
+        double opacity,
+        double canvasWidth = CanvasWidth)
+    {
+        if (opacity <= 0.02 || pillWidth <= 1.0 || pillHeight <= 1.0)
+        {
+            return new VisorRect(0, 0, 0, 0);
+        }
+
+        double x = (canvasWidth - pillWidth) / 2.0;
+        return new VisorRect(x, topOffset, pillWidth, pillHeight);
+    }
+
+    /// <summary>
+    /// Computes the centered horizontal X position (in DIPs) for the fixed canvas on the primary monitor.
+    /// </summary>
+    public static double ComputeCanvasLeftDip(double monitorLeftDip, double monitorWidthDip, double canvasWidth = CanvasWidth)
+    {
+        return monitorLeftDip + (monitorWidthDip - canvasWidth) / 2.0;
+    }
+}

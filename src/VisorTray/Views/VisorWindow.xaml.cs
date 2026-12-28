@@ -390,25 +390,25 @@ public partial class VisorWindow : Window
         _ = RefreshClipboardAsync();
     }
 
-    private void RegisterHotkeys()
+    public (bool ToggleOk, bool ClipboardOk) TryApplyHotkeys(string toggleShortcut, string clipboardShortcut)
     {
         if (_hotkeyService is null)
         {
-            return;
+            return (true, true);
         }
 
-        _hotkeyService.Register(
+        bool toggleOk = _hotkeyService.Register(
             GlobalHotkeyService.ToggleVisorHotkeyId,
-            _settings.ToggleHotkey,
+            toggleShortcut,
             () =>
             {
                 CaptureExternalForegroundWindow();
                 _stateMachine.TogglePinnedExpanded();
             });
 
-        _hotkeyService.Register(
+        bool clipboardOk = _hotkeyService.Register(
             GlobalHotkeyService.ClipboardHotkeyId,
-            _settings.ClipboardHotkey,
+            clipboardShortcut,
             () =>
             {
                 if (_stateMachine.IsPinnedExpanded && _activeTabIndex == 2)
@@ -420,6 +420,35 @@ public partial class VisorWindow : Window
                     OpenClipboardTab();
                 }
             });
+
+        return (toggleOk, clipboardOk);
+    }
+
+    public string GetLiveStatusSummary()
+    {
+        var activeMedia = _settings.EnableNowPlaying ? _mediaService?.ActiveSession : null;
+        if (activeMedia is not null && activeMedia.IsPlaying)
+        {
+            return $"Playing · {activeMedia.AppDisplayName}";
+        }
+
+        string? meeting = _settings.EnableCalendar ? _calendarService?.Summary.CompactBadgeText : null;
+        if (!string.IsNullOrWhiteSpace(meeting))
+        {
+            return meeting;
+        }
+
+        if (_settings.EnableFileShelf && _shelfItems.Count > 0)
+        {
+            return _shelfItems.Count == 1 ? "1 file on Shelf" : $"{_shelfItems.Count} files on Shelf";
+        }
+
+        return "v0.1.0-beta · Ready";
+    }
+
+    private void RegisterHotkeys()
+    {
+        TryApplyHotkeys(_settings.ToggleHotkey, _settings.ClipboardHotkey);
     }
 
     private void CaptureExternalForegroundWindow()

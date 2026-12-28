@@ -1,0 +1,411 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Threading;
+using VisorTray.Core.Input;
+using VisorTray.Core.Settings;
+using VisorTray.Services;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+
+namespace VisorTray.Views;
+
+public partial class SettingsWindow : Window
+{
+    private enum CaptureTarget
+    {
+        None,
+        ToggleVisor,
+        ClipboardHistory
+    }
+
+    private readonly Func<VisorSettings> _getSettings;
+    private readonly Action<Action<VisorSettings>> _mutateSettings;
+    private readonly Func<string, string, (bool ToggleOk, bool ClipboardOk)> _validateHotkeys;
+    private readonly Action _onOpenDataFolder;
+    private readonly DispatcherTimer _savedFadeTimer;
+
+    private bool _isLoading;
+    private CaptureTarget _captureTarget = CaptureTarget.None;
+
+    public SettingsWindow(
+        Func<VisorSettings> getSettings,
+        Action<Action<VisorSettings>> mutateSettings,
+        Func<string, string, (bool ToggleOk, bool ClipboardOk)> validateHotkeys,
+        Action onOpenDataFolder)
+    {
+        _getSettings = getSettings;
+        _mutateSettings = mutateSettings;
+        _validateHotkeys = validateHotkeys;
+        _onOpenDataFolder = onOpenDataFolder;
+
+        InitializeComponent();
+
+        _savedFadeTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromMilliseconds(1600)
+        };
+        _savedFadeTimer.Tick += (_, _) =>
+        {
+            _savedFadeTimer.Stop();
+            SavedStatusText.Opacity = 0;
+        };
+
+        LoadFromSettings();
+    }
+
+    public void LoadFromSettings()
+    {
+        _isLoading = true;
+        try
+        {
+            var s = _getSettings();
+
+            SelectComboByTag(StyleCombo, s.Style.ToString());
+            SelectComboByTag(IdleModeCombo, s.IdleMode.ToString());
+            ReduceMotionCheck.IsChecked = s.ReduceMotion;
+            HideFullscreenCheck.IsChecked = s.HideInFullscreen;
+            StartWithWindowsCheck.IsChecked = StartupRegistrationService.IsPackagedExe()
+                ? StartupRegistrationService.IsEnabledInWindowsStartup() || s.StartWithWindows
+                : s.StartWithWindows;
+
+            ToggleHotkeyButton.Content = s.ToggleHotkey;
+            ClipboardHotkeyButton.Content = s.ClipboardHotkey;
+
+            ExcludeCaptureCheck.IsChecked = s.ExcludeFromScreenCapture;
+            PrivacyModeCheck.IsChecked = s.PrivacyMode;
+
+            EnableNowPlayingCheck.IsChecked = s.EnableNowPlaying;
+            EnableVolumeHudCheck.IsChecked = s.EnableVolumeHud;
+            EnableChargingPeekCheck.IsChecked = s.EnableChargingPeek;
+            EnableFileShelfCheck.IsChecked = s.EnableFileShelf;
+            SelectComboByTag(ShelfRetentionCombo, s.ShelfRetentionHours.ToString());
+
+            EnableClipboardCheck.IsChecked = s.EnableClipboardHistory;
+            SelectComboByTag(ClipboardRetentionCombo, s.ClipboardRetentionDays.ToString());
+
+            EnableCalendarCheck.IsChecked = s.EnableCalendar;
+            SelectComboByTag(CalendarProviderCombo, s.CalendarProvider.ToString());
+            SelectComboByTag(PreMeetingAlertCombo, s.PreMeetingAlertMinutes.ToString());
+            IcsPathTextBox.Text = s.IcsSourcePathOrUrl ?? string.Empty;
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void SettingControl_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        PersistFromUi();
+    }
+
+    private void StartWithWindowsCheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        bool enabled = StartWithWindowsCheck.IsChecked == true;
+        StartupRegistrationService.SetStartupEnabled(enabled);
+        PersistFromUi();
+    }
+
+    private void IcsPathTextBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_isLoading)
+        {
+            return;
+        }
+
+        PersistFromUi();
+    }
+
+    private void BrowseIcsButton_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Select Local .ics Calendar File",
+            Filter = "iCalendar Files (*.ics)|*.ics|All Files (*.*)|*.*",
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog(this) == true)
+        {
+            IcsPathTextBox.Text = dialog.FileName;
+            SelectComboByTag(CalendarProviderCombo, CalendarProviderMode.IcsFallback.ToString());
+            PersistFromUi();
+        }
+    }
+
+    private void PersistFromUi()
+    {
+        _mutateSettings(s =>
+        {
+            if (Enum.TryParse<VisorStyle>(GetSelectedTag(StyleCombo), out var style))
+            {
+                s.Style = style;
+            }
+
+            if (Enum.TryParse<VisorIdleMode>(GetSelectedTag(IdleModeCombo), out var idle))
+            {
+                s.IdleMode = idle;
+            }
+
+            s.ReduceMotion = ReduceMotionCheck.IsChecked == true;
+            s.HideInFullscreen = HideFullscreenCheck.IsChecked == true;
+            s.StartWithWindows = StartWithWindowsCheck.IsChecked == true;
+
+            s.ExcludeFromScreenCapture = ExcludeCaptureCheck.IsChecked == true;
+            s.PrivacyMode = PrivacyModeCheck.IsChecked == true;
+
+            s.EnableNowPlaying = EnableNowPlayingCheck.IsChecked == true;
+            s.EnableVolumeHud = EnableVolumeHudCheck.IsChecked == true;
+            s.EnableChargingPeek = EnableChargingPeekCheck.IsChecked == true;
+            s.EnableFileShelf = EnableFileShelfCheck.IsChecked == true;
+            if (int.TryParse(GetSelectedTag(ShelfRetentionCombo), out int shelfHours))
+            {
+                s.ShelfRetentionHours = shelfHours;
+            }
+
+            s.EnableClipboardHistory = EnableClipboardCheck.IsChecked == true;
+            if (int.TryParse(GetSelectedTag(ClipboardRetentionCombo), out int clipDays))
+            {
+                s.ClipboardRetentionDays = clipDays;
+            }
+
+            s.EnableCalendar = EnableCalendarCheck.IsChecked == true;
+            if (Enum.TryParse<CalendarProviderMode>(GetSelectedTag(CalendarProviderCombo), out var calMode))
+            {
+                s.CalendarProvider = calMode;
+            }
+
+            if (int.TryParse(GetSelectedTag(PreMeetingAlertCombo), out int alertMins))
+            {
+                s.PreMeetingAlertMinutes = alertMins;
+            }
+
+            s.IcsSourcePathOrUrl = string.IsNullOrWhiteSpace(IcsPathTextBox.Text)
+                ? null
+                : IcsPathTextBox.Text.Trim();
+        });
+
+        FlashSaved();
+    }
+
+    // -------------------------------------------------------------------------
+    // Live Shortcut Capture with Conflict Detection
+    // -------------------------------------------------------------------------
+
+    private void ToggleHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        BeginCapture(CaptureTarget.ToggleVisor);
+    }
+
+    private void ClipboardHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        BeginCapture(CaptureTarget.ClipboardHistory);
+    }
+
+    private void ResetToggleHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyCapturedShortcut(CaptureTarget.ToggleVisor, "Ctrl+Alt+Space");
+    }
+
+    private void ResetClipboardHotkey_Click(object sender, RoutedEventArgs e)
+    {
+        ApplyCapturedShortcut(CaptureTarget.ClipboardHistory, "Ctrl+Alt+V");
+    }
+
+    private void BeginCapture(CaptureTarget target)
+    {
+        _captureTarget = target;
+        var s = _getSettings();
+        ToggleHotkeyButton.Content = target == CaptureTarget.ToggleVisor ? "Press shortcut… (Esc)" : s.ToggleHotkey;
+        ClipboardHotkeyButton.Content = target == CaptureTarget.ClipboardHistory ? "Press shortcut… (Esc)" : s.ClipboardHotkey;
+        ShowHotkeyStatus("Press a modifier (Ctrl / Alt / Shift / Win) + key, or Esc to cancel.");
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (_captureTarget == CaptureTarget.None)
+        {
+            if (e.Key == Key.Escape)
+            {
+                Close();
+                e.Handled = true;
+            }
+            return;
+        }
+
+        e.Handled = true;
+        Key key = e.Key == Key.System ? e.SystemKey : e.Key;
+
+        if (key == Key.Escape)
+        {
+            CancelCapture();
+            return;
+        }
+
+        if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt
+            or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin)
+        {
+            return;
+        }
+
+        ModifierKeys mods = Keyboard.Modifiers;
+        if (mods == ModifierKeys.None)
+        {
+            ShowHotkeyStatus("Include at least one modifier key (Ctrl, Alt, Shift, or Win).");
+            return;
+        }
+
+        string? keyName = MapWpfKeyToToken(key);
+        if (string.IsNullOrEmpty(keyName))
+        {
+            ShowHotkeyStatus($"Key '{key}' is not supported as a global hotkey.");
+            return;
+        }
+
+        var parts = new List<string>(5);
+        if (mods.HasFlag(ModifierKeys.Control)) parts.Add("Ctrl");
+        if (mods.HasFlag(ModifierKeys.Alt)) parts.Add("Alt");
+        if (mods.HasFlag(ModifierKeys.Shift)) parts.Add("Shift");
+        if (mods.HasFlag(ModifierKeys.Windows)) parts.Add("Win");
+        parts.Add(keyName);
+
+        string candidate = string.Join("+", parts);
+        if (!HotkeyParser.TryParse(candidate, out var chord))
+        {
+            ShowHotkeyStatus($"Invalid shortcut: {candidate}");
+            return;
+        }
+
+        ApplyCapturedShortcut(_captureTarget, chord.CanonicalText);
+    }
+
+    private void ApplyCapturedShortcut(CaptureTarget target, string canonicalShortcut)
+    {
+        _captureTarget = CaptureTarget.None;
+        var current = _getSettings();
+
+        string nextToggle = target == CaptureTarget.ToggleVisor ? canonicalShortcut : current.ToggleHotkey;
+        string nextClipboard = target == CaptureTarget.ClipboardHistory ? canonicalShortcut : current.ClipboardHotkey;
+
+        if (string.Equals(nextToggle, nextClipboard, StringComparison.OrdinalIgnoreCase))
+        {
+            LoadFromSettings();
+            ShowHotkeyStatus($"Conflict: '{canonicalShortcut}' is already assigned to the other VisorTray shortcut.");
+            return;
+        }
+
+        var (toggleOk, clipboardOk) = _validateHotkeys(nextToggle, nextClipboard);
+        bool targetOk = target == CaptureTarget.ToggleVisor ? toggleOk : clipboardOk;
+
+        if (!targetOk)
+        {
+            // Restore previous bindings
+            _validateHotkeys(current.ToggleHotkey, current.ClipboardHotkey);
+            LoadFromSettings();
+            ShowHotkeyStatus($"Conflict: '{canonicalShortcut}' is already in use by Windows or another app.");
+            return;
+        }
+
+        _mutateSettings(s =>
+        {
+            s.ToggleHotkey = nextToggle;
+            s.ClipboardHotkey = nextClipboard;
+        });
+
+        LoadFromSettings();
+        HotkeyStatusText.Visibility = Visibility.Collapsed;
+        FlashSaved();
+    }
+
+    private void CancelCapture()
+    {
+        _captureTarget = CaptureTarget.None;
+        LoadFromSettings();
+        HotkeyStatusText.Visibility = Visibility.Collapsed;
+    }
+
+    private void ShowHotkeyStatus(string message)
+    {
+        HotkeyStatusText.Text = message;
+        HotkeyStatusText.Visibility = Visibility.Visible;
+    }
+
+    private static string? MapWpfKeyToToken(Key key)
+    {
+        if (key is >= Key.A and <= Key.Z)
+        {
+            return key.ToString();
+        }
+
+        if (key is >= Key.D0 and <= Key.D9)
+        {
+            return ((char)('0' + (key - Key.D0))).ToString();
+        }
+
+        if (key is >= Key.F1 and <= Key.F24)
+        {
+            return key.ToString();
+        }
+
+        return key switch
+        {
+            Key.Space => "Space",
+            Key.Tab => "Tab",
+            Key.Return => "Enter",
+            Key.Back => "Backspace",
+            Key.Delete => "Delete",
+            Key.Insert => "Insert",
+            Key.Home => "Home",
+            Key.End => "End",
+            Key.PageUp => "PageUp",
+            Key.PageDown => "PageDown",
+            Key.Up => "Up",
+            Key.Down => "Down",
+            Key.Left => "Left",
+            Key.Right => "Right",
+            Key.Oem3 => "OemTilde",
+            _ => null
+        };
+    }
+
+    private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
+    {
+        foreach (ComboBoxItem item in combo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+
+        if (combo.Items.Count > 0)
+        {
+            combo.SelectedIndex = 0;
+        }
+    }
+
+    private static string GetSelectedTag(System.Windows.Controls.ComboBox combo) =>
+        (combo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? string.Empty;
+
+    private void FlashSaved()
+    {
+        SavedStatusText.Opacity = 1;
+        _savedFadeTimer.Stop();
+        _savedFadeTimer.Start();
+    }
+
+    private void OpenDataFolderButton_Click(object sender, RoutedEventArgs e) => _onOpenDataFolder();
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e) => Close();
+}

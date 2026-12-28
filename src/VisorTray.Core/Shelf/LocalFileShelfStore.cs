@@ -206,6 +206,68 @@ public sealed class LocalFileShelfStore : IFileShelfStore
         }, cancellationToken);
     }
 
+    public async Task<int> PruneExpiredAsync(TimeSpan maxAge, CancellationToken cancellationToken = default)
+    {
+        if (maxAge <= TimeSpan.Zero)
+        {
+            return 0;
+        }
+
+        DateTimeOffset cutoff = DateTimeOffset.UtcNow - maxAge;
+        List<string> dirsToDelete = new();
+        int removedCount;
+
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            EnsureLoadedLocked();
+            var expired = _items.Where(i => i.AddedUtc < cutoff).ToList();
+            removedCount = expired.Count;
+
+            if (removedCount > 0)
+            {
+                foreach (var item in expired)
+                {
+                    _items.Remove(item);
+                    string? dir = GetItemContainerDirectory(item);
+                    if (!string.IsNullOrWhiteSpace(dir))
+                    {
+                        dirsToDelete.Add(dir);
+                    }
+                }
+
+                SaveIndexLocked();
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (dirsToDelete.Count > 0)
+        {
+            await Task.Run(() =>
+            {
+                foreach (string dir in dirsToDelete)
+                {
+                    TryDeleteDirectory(dir);
+                }
+            }, cancellationToken);
+        }
+
+        return removedCount;
+    }
+
+    public static string FormatRetentionLabel(int hours) => hours switch
+    {
+        <= 0 => "Off",
+        5 => "5h",
+        24 => "1d",
+        168 => "7d",
+        720 => "30d",
+        _ => $"{hours}h"
+    };
+
     public static string FormatFileSize(long bytes)
     {
         if (bytes < 0) bytes = 0;

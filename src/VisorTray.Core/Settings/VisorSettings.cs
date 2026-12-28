@@ -44,6 +44,11 @@ public sealed class VisorSettings
 
     public int ClipboardRetentionDays { get; set; } = 7;
 
+    /// <summary>
+    /// Auto-remove staged File Shelf items after this many hours (0 = Off/Manual, 5, 24, 168, 720).
+    /// </summary>
+    public int ShelfRetentionHours { get; set; } = 24;
+
     public CalendarProviderMode CalendarProvider { get; set; } = CalendarProviderMode.ClassicOutlook;
     public string? IcsSourcePathOrUrl { get; set; }
     public int PreMeetingAlertMinutes { get; set; } = 5;

@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using VisorTray.Core.Abstractions;
+using VisorTray.Core.Clipboard;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
 using VisorTray.Core.Physics;
@@ -41,6 +42,7 @@ public partial class VisorWindow : Window
     private readonly DispatcherTimer _hoverLeaveTimer;
     private readonly DispatcherTimer _transientPeekTimer;
     private readonly DispatcherTimer _dragLeaveTimer;
+    private readonly DispatcherTimer _shelfPruneTimer;
     private readonly DispatcherTimer _waveformTimer;
     private readonly DispatcherTimer _timelineTimer;
     private readonly Stopwatch _frameClock = new();
@@ -49,14 +51,19 @@ public partial class VisorWindow : Window
     private readonly AudioWaveformSmoother _waveformSmoother = new();
     private readonly PowerStatusEvaluator _powerStatusEvaluator = new();
     private readonly LocalFileShelfStore _shelfStore = new();
+    private readonly SqliteClipboardHistoryStore _clipboardStore = new();
     private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, ImageSource?> _clipboardThumbCache = new(StringComparer.OrdinalIgnoreCase);
 
     private VisorHudKind _activeHudKind = VisorHudKind.None;
     private IReadOnlyList<ShelfItem> _shelfItems = Array.Empty<ShelfItem>();
+    private IReadOnlyList<ClipboardEntry> _clipboardEntries = Array.Empty<ClipboardEntry>();
     private bool _isDraggingOut;
     private Point _dragStartPoint;
     private string[]? _pendingDragPaths;
     private string? _shelfStatusFlash;
+    private nint _lastExternalForegroundHwnd;
+    private ClipboardMonitorService? _clipboardService;
 
     private VisorSettings _settings;
     private HwndSource? _hwndSource;
@@ -136,6 +143,12 @@ public partial class VisorWindow : Window
             ShelfDropOverlay.Visibility = Visibility.Collapsed;
         };
 
+        _shelfPruneTimer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMinutes(30)
+        };
+        _shelfPruneTimer.Tick += (_, _) => _ = PruneShelfIfConfiguredAsync();
+
         _waveformTimer = new DispatcherTimer(DispatcherPriority.Render)
         {
             Interval = TimeSpan.FromMilliseconds(45)
@@ -178,6 +191,10 @@ public partial class VisorWindow : Window
             _hotkeyService = new GlobalHotkeyService();
             _hotkeyService.Attach(_hwndSource);
             RegisterHotkeys();
+
+            _clipboardService = new ClipboardMonitorService(_clipboardStore, Dispatcher);
+            _clipboardService.HistoryChanged += (_, _) => Dispatcher.BeginInvoke(() => _ = RefreshClipboardAsync());
+            _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardRetentionDays);
         }
 
         _dismissHookService = new DismissInputHookService(
@@ -209,7 +226,10 @@ public partial class VisorWindow : Window
             _ = _mediaService.StartAsync();
         }
 
+        _shelfPruneTimer.Start();
+        _ = PruneShelfIfConfiguredAsync();
         _ = RefreshShelfAsync();
+        _ = RefreshClipboardAsync();
 
         AnchorToPrimaryMonitor();
         UpdateCachedPillScreenRect();
@@ -217,10 +237,17 @@ public partial class VisorWindow : Window
 
     public void ApplySettings(VisorSettings updated)
     {
-        bool hotkeyChanged = !string.Equals(_settings.ToggleHotkey, updated.ToggleHotkey, StringComparison.OrdinalIgnoreCase);
+        bool hotkeyChanged =
+            !string.Equals(_settings.ToggleHotkey, updated.ToggleHotkey, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(_settings.ClipboardHotkey, updated.ClipboardHotkey, StringComparison.OrdinalIgnoreCase);
         bool captureChanged = _settings.ExcludeFromScreenCapture != updated.ExcludeFromScreenCapture;
         bool fullscreenChanged = _settings.HideInFullscreen != updated.HideInFullscreen;
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
+        bool clipboardConfigChanged =
+            _settings.EnableClipboardHistory != updated.EnableClipboardHistory ||
+            _settings.ClipboardRetentionDays != updated.ClipboardRetentionDays;
+        bool privacyChanged = _settings.PrivacyMode != updated.PrivacyMode;
+        bool shelfRetentionChanged = _settings.ShelfRetentionHours != updated.ShelfRetentionHours;
 
         _settings = updated.Clone();
 
@@ -247,6 +274,22 @@ public partial class VisorWindow : Window
             }
 
             OnMediaSessionsUpdated();
+        }
+
+        if (clipboardConfigChanged)
+        {
+            _clipboardService?.Configure(_settings.EnableClipboardHistory, _settings.ClipboardRetentionDays);
+        }
+
+        if (privacyChanged || clipboardConfigChanged)
+        {
+            RenderClipboardUi();
+        }
+
+        if (shelfRetentionChanged)
+        {
+            _ = PruneShelfIfConfiguredAsync();
+            RenderShelfUi();
         }
 
         _stateMachine.SetIdleMode(_settings.IdleMode);
@@ -317,6 +360,17 @@ public partial class VisorWindow : Window
         UpdateCachedPillScreenRect();
     }
 
+    public void OpenClipboardTab()
+    {
+        CaptureExternalForegroundWindow();
+        _hoverLeaveTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+        SelectTab(2);
+        _stateMachine.PinExpanded();
+        _ = RefreshClipboardAsync();
+    }
+
     private void RegisterHotkeys()
     {
         if (_hotkeyService is null)
@@ -327,7 +381,35 @@ public partial class VisorWindow : Window
         _hotkeyService.Register(
             GlobalHotkeyService.ToggleVisorHotkeyId,
             _settings.ToggleHotkey,
-            () => _stateMachine.TogglePinnedExpanded());
+            () =>
+            {
+                CaptureExternalForegroundWindow();
+                _stateMachine.TogglePinnedExpanded();
+            });
+
+        _hotkeyService.Register(
+            GlobalHotkeyService.ClipboardHotkeyId,
+            _settings.ClipboardHotkey,
+            () =>
+            {
+                if (_stateMachine.IsPinnedExpanded && _activeTabIndex == 2)
+                {
+                    Collapse();
+                }
+                else
+                {
+                    OpenClipboardTab();
+                }
+            });
+    }
+
+    private void CaptureExternalForegroundWindow()
+    {
+        nint fg = NativeMethods.GetForegroundWindow();
+        if (fg != nint.Zero && fg != _hwnd)
+        {
+            _lastExternalForegroundHwnd = fg;
+        }
     }
 
     private void OnDisplaySettingsChanged(object? sender, EventArgs e)
@@ -341,10 +423,15 @@ public partial class VisorWindow : Window
 
         if (state == VisorVisualState.Expanded)
         {
+            CaptureExternalForegroundWindow();
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
             RefreshAudioUi();
             UpdateTimelineUi();
+            if (_activeTabIndex == 2)
+            {
+                _ = RefreshClipboardAsync();
+            }
         }
         else
         {
@@ -1106,6 +1193,16 @@ public partial class VisorWindow : Window
     {
         if (msg == NativeMethods.WmMouseActivate)
         {
+            // Allow activation ONLY when the user clicks directly into the Clipboard search box to type
+            if (_stateMachine.IsPinnedExpanded &&
+                _activeTabIndex == 2 &&
+                IsCursorOverElement(ClipboardSearchBox))
+            {
+                CaptureExternalForegroundWindow();
+                handled = true;
+                return (nint)NativeMethods.MaActivate;
+            }
+
             handled = true;
             return (nint)NativeMethods.MaNoActivate;
         }
@@ -1187,7 +1284,8 @@ public partial class VisorWindow : Window
         // When expanded and viewing scrollable lists, let the ScrollViewer handle the wheel
         if (_stateMachine.IsPinnedExpanded &&
             (OutputDeviceOverlay.Visibility == Visibility.Visible ||
-             (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver)))
+             (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver) ||
+             (_activeTabIndex == 2 && ClipboardItemsScroller.IsMouseOver)))
         {
             return;
         }
@@ -1455,9 +1553,33 @@ public partial class VisorWindow : Window
         Dispatcher.Invoke(RenderShelfUi);
     }
 
+    private async Task PruneShelfIfConfiguredAsync()
+    {
+        if (_settings.ShelfRetentionHours <= 0)
+        {
+            return;
+        }
+
+        try
+        {
+            int removed = await _shelfStore.PruneExpiredAsync(TimeSpan.FromHours(_settings.ShelfRetentionHours));
+            if (removed > 0)
+            {
+                await RefreshShelfAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("FileShelf.Prune", ex);
+        }
+    }
+
     private void RenderShelfUi()
     {
         ShelfItemsPanel.Children.Clear();
+        ShelfRetentionText.Text = _settings.ShelfRetentionHours <= 0
+            ? "Auto: Off"
+            : $"Auto: {LocalFileShelfStore.FormatRetentionLabel(_settings.ShelfRetentionHours)}";
 
         int count = _shelfItems.Count;
         long totalBytes = _shelfItems.Sum(i => i.SizeBytes);
@@ -1813,6 +1935,380 @@ public partial class VisorWindow : Window
         await RefreshShelfAsync();
     }
 
+    // -------------------------------------------------------------------------
+    // Stage 5: Clipboard History (SQLite, Search, Pin, Preview, Re-Copy/Paste)
+    // -------------------------------------------------------------------------
+
+    private bool IsCursorOverElement(FrameworkElement element)
+    {
+        if (!element.IsVisible || element.ActualWidth <= 0 || element.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        if (!NativeMethods.GetCursorPos(out var pt))
+        {
+            return false;
+        }
+
+        try
+        {
+            Point topLeft = element.PointToScreen(new Point(0, 0));
+            Point bottomRight = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
+            return pt.X >= topLeft.X && pt.X <= bottomRight.X &&
+                   pt.Y >= topLeft.Y && pt.Y <= bottomRight.Y;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task RefreshClipboardAsync()
+    {
+        try
+        {
+            string query = Dispatcher.Invoke(() => ClipboardSearchBox.Text);
+            _clipboardEntries = await _clipboardStore.QueryAsync(query, limit: 80);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Clipboard.Query", ex);
+            _clipboardEntries = Array.Empty<ClipboardEntry>();
+        }
+
+        Dispatcher.Invoke(RenderClipboardUi);
+    }
+
+    private void RenderClipboardUi()
+    {
+        ClipboardItemsPanel.Children.Clear();
+        ClipboardPrivacyBadge.Visibility = _settings.PrivacyMode ? Visibility.Visible : Visibility.Collapsed;
+
+        bool hasSearch = !string.IsNullOrWhiteSpace(ClipboardSearchBox.Text);
+        ClipboardSearchPlaceholder.Visibility = hasSearch ? Visibility.Collapsed : Visibility.Visible;
+        ClipboardSearchClearButton.Visibility = hasSearch ? Visibility.Visible : Visibility.Collapsed;
+
+        if (_clipboardEntries.Count == 0)
+        {
+            ClipboardEmptyTitle.Text = hasSearch
+                ? "No matching clipboard entries"
+                : (_settings.EnableClipboardHistory ? "Clipboard history is empty" : "Clipboard history is paused");
+            ClipboardEmptyState.Visibility = Visibility.Visible;
+            ClipboardItemsScroller.Visibility = Visibility.Collapsed;
+            ClipboardPreviewBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        ClipboardEmptyState.Visibility = Visibility.Collapsed;
+        ClipboardItemsScroller.Visibility = Visibility.Visible;
+
+        foreach (var entry in _clipboardEntries)
+        {
+            ClipboardItemsPanel.Children.Add(BuildClipboardRow(entry));
+        }
+
+        ShowClipboardPreview(_clipboardEntries[0]);
+    }
+
+    private UIElement BuildClipboardRow(ClipboardEntry entry)
+    {
+        var rowBorder = new Border
+        {
+            Background = entry.IsPinned ? ParseSoftBrush("#38BDF8", 0x14) : ParseSoftBrush("#FFFFFF", 0x0A),
+            BorderBrush = entry.IsPinned ? ParseSoftBrush("#38BDF8", 0x33) : ParseSoftBrush("#FFFFFF", 0x12),
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(7, 4, 5, 4),
+            Margin = new Thickness(0, 0, 0, 4),
+            Cursor = System.Windows.Input.Cursors.Hand
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // kind visual
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // preview + meta
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // actions
+
+        UIElement visual = BuildClipboardKindVisual(entry);
+        Grid.SetColumn(visual, 0);
+
+        string displayPreview = _settings.PrivacyMode
+            ? "•••••••••••• (Privacy Mode)"
+            : (entry.TextPreview ?? entry.Kind.ToString());
+
+        string age = FormatRelativeTime(entry.CapturedUtc);
+        string metaParts = string.Join(" · ", new[]
+        {
+            entry.IsPinned ? "Pinned" : null,
+            entry.SourceApp,
+            entry.ExtraMeta,
+            age
+        }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        var textStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
+        textStack.Children.Add(new TextBlock
+        {
+            Text = displayPreview,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = 11.2,
+            FontWeight = entry.IsPinned ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = (Brush)FindResource("VisorTextPrimaryBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        textStack.Children.Add(new TextBlock
+        {
+            Text = metaParts,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = 9.5,
+            Foreground = (Brush)FindResource("VisorTextMutedBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        Grid.SetColumn(textStack, 1);
+
+        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        var pinBtn = MakeShelfActionButton(entry.IsPinned ? "★" : "☆", entry.IsPinned ? "Unpin" : "Pin", () => _ = TogglePinClipboardAsync(entry));
+        if (entry.IsPinned)
+        {
+            pinBtn.Foreground = (Brush)FindResource("VisorAccentBrush");
+        }
+
+        actions.Children.Add(pinBtn);
+        actions.Children.Add(MakeShelfActionButton("📋", "Copy to Clipboard", () => CopyClipboardEntry(entry)));
+        actions.Children.Add(MakeShelfActionButton("⚡", "Paste into Active App", () => _ = PasteClipboardEntryAsync(entry)));
+        actions.Children.Add(MakeShelfActionButton("✕", "Delete Entry", () => _ = DeleteClipboardEntryAsync(entry)));
+        Grid.SetColumn(actions, 2);
+
+        grid.Children.Add(visual);
+        grid.Children.Add(textStack);
+        grid.Children.Add(actions);
+        rowBorder.Child = grid;
+
+        rowBorder.MouseEnter += (_, _) =>
+        {
+            rowBorder.Background = ParseSoftBrush("#38BDF8", 0x1E);
+            ShowClipboardPreview(entry);
+        };
+        rowBorder.MouseLeave += (_, _) =>
+        {
+            rowBorder.Background = entry.IsPinned ? ParseSoftBrush("#38BDF8", 0x14) : ParseSoftBrush("#FFFFFF", 0x0A);
+        };
+
+        rowBorder.PreviewMouseLeftButtonDown += (_, args) =>
+        {
+            if (IsClickInsideButton(args.OriginalSource as DependencyObject))
+            {
+                return;
+            }
+
+            if (args.ClickCount == 2)
+            {
+                _ = PasteClipboardEntryAsync(entry);
+            }
+            else
+            {
+                CopyClipboardEntry(entry);
+            }
+
+            args.Handled = true;
+        };
+
+        return rowBorder;
+    }
+
+    private UIElement BuildClipboardKindVisual(ClipboardEntry entry)
+    {
+        if (entry.Kind == ClipboardItemKind.Color)
+        {
+            string swatchHex = entry.ExtraMeta ?? entry.TextPreview ?? "#38BDF8";
+            return new Border
+            {
+                Width = 22,
+                Height = 22,
+                CornerRadius = new CornerRadius(6),
+                Background = _settings.PrivacyMode ? ParseBrush("#334155", "#334155") : ParseBrush(swatchHex, "#38BDF8"),
+                BorderBrush = ParseSoftBrush("#FFFFFF", 0x55),
+                BorderThickness = new Thickness(1),
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+        }
+
+        if (entry.Kind == ClipboardItemKind.Image && !_settings.PrivacyMode && !string.IsNullOrWhiteSpace(entry.PayloadPath))
+        {
+            ImageSource? thumb = LoadClipboardThumbnailCached(entry.PayloadPath);
+            if (thumb is not null)
+            {
+                return new Border
+                {
+                    Width = 26,
+                    Height = 22,
+                    CornerRadius = new CornerRadius(5),
+                    ClipToBounds = true,
+                    Background = ParseSoftBrush("#FFFFFF", 0x12),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new Image { Source = thumb, Stretch = Stretch.UniformToFill }
+                };
+            }
+        }
+
+        string label = entry.Kind switch
+        {
+            ClipboardItemKind.Image => _settings.PrivacyMode ? "🔒" : "🖼",
+            ClipboardItemKind.FileDrop => "📁",
+            _ => "Aa"
+        };
+
+        return new Border
+        {
+            Width = 24,
+            Height = 22,
+            CornerRadius = new CornerRadius(6),
+            Background = ParseSoftBrush("#FFFFFF", 0x12),
+            Margin = new Thickness(0, 0, 8, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = new TextBlock
+            {
+                Text = label,
+                FontSize = entry.Kind == ClipboardItemKind.Text ? 10 : 11,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("VisorTextSecondaryBrush"),
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+    }
+
+    private ImageSource? LoadClipboardThumbnailCached(string path)
+    {
+        if (_clipboardThumbCache.TryGetValue(path, out ImageSource? cached))
+        {
+            return cached;
+        }
+
+        ImageSource? loaded = ShellThumbnailService.LoadThumbnailOrIcon(path);
+        if (_clipboardThumbCache.Count > 60)
+        {
+            _clipboardThumbCache.Clear();
+        }
+
+        _clipboardThumbCache[path] = loaded;
+        return loaded;
+    }
+
+    private void ShowClipboardPreview(ClipboardEntry entry)
+    {
+        ClipboardPreviewBar.Visibility = Visibility.Visible;
+        ClipboardPreviewSwatch.Visibility = Visibility.Collapsed;
+        ClipboardPreviewImageBorder.Visibility = Visibility.Collapsed;
+
+        if (_settings.PrivacyMode)
+        {
+            ClipboardPreviewText.Text = "Privacy Mode active — hover preview masked";
+            ClipboardPreviewMeta.Text = entry.Kind.ToString();
+            return;
+        }
+
+        if (entry.Kind == ClipboardItemKind.Color)
+        {
+            string hex = entry.ExtraMeta ?? "#38BDF8";
+            ClipboardPreviewSwatch.Background = ParseBrush(hex, "#38BDF8");
+            ClipboardPreviewSwatch.Visibility = Visibility.Visible;
+            ClipboardPreviewText.Text = $"{entry.FullText ?? entry.TextPreview}  →  {hex}";
+            ClipboardPreviewMeta.Text = "Colour";
+            return;
+        }
+
+        if (entry.Kind == ClipboardItemKind.Image && !string.IsNullOrWhiteSpace(entry.PayloadPath))
+        {
+            ImageSource? img = LoadClipboardThumbnailCached(entry.PayloadPath);
+            if (img is not null)
+            {
+                ClipboardPreviewImage.Source = img;
+                ClipboardPreviewImageBorder.Visibility = Visibility.Visible;
+            }
+
+            ClipboardPreviewText.Text = $"Screenshot / Image · {entry.ExtraMeta ?? "PNG"} · Click to copy or ⚡ to paste";
+            ClipboardPreviewMeta.Text = FormatRelativeTime(entry.CapturedUtc);
+            return;
+        }
+
+        string full = (entry.FullText ?? entry.TextPreview ?? string.Empty).Replace("\r\n", " ↵ ").Replace('\n', ' ');
+        ClipboardPreviewText.Text = full.Length > 220 ? full[..219] + "…" : full;
+        ClipboardPreviewMeta.Text = entry.ExtraMeta ?? entry.Kind.ToString();
+    }
+
+    private void CopyClipboardEntry(ClipboardEntry entry)
+    {
+        if (_clipboardService?.CopyEntryToClipboard(entry) == true)
+        {
+            ClipboardPreviewBar.Visibility = Visibility.Visible;
+            ClipboardPreviewMeta.Text = "Copied ✓";
+        }
+    }
+
+    private async Task PasteClipboardEntryAsync(ClipboardEntry entry)
+    {
+        if (_clipboardService?.CopyEntryToClipboard(entry) != true)
+        {
+            return;
+        }
+
+        nint targetHwnd = _lastExternalForegroundHwnd;
+        Collapse();
+
+        if (targetHwnd != nint.Zero && targetHwnd != _hwnd)
+        {
+            NativeMethods.SetForegroundWindow(targetHwnd);
+        }
+
+        await Task.Delay(70);
+        NativeMethods.SendCtrlV();
+    }
+
+    private async Task TogglePinClipboardAsync(ClipboardEntry entry)
+    {
+        await _clipboardStore.SetPinnedAsync(entry.Id, !entry.IsPinned);
+        await RefreshClipboardAsync();
+    }
+
+    private async Task DeleteClipboardEntryAsync(ClipboardEntry entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.PayloadPath))
+        {
+            _clipboardThumbCache.Remove(entry.PayloadPath);
+        }
+
+        await _clipboardStore.DeleteAsync(entry.Id);
+        await RefreshClipboardAsync();
+    }
+
+    private async void ClipboardClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        _clipboardThumbCache.Clear();
+        await _clipboardStore.ClearUnpinnedAsync();
+        await RefreshClipboardAsync();
+    }
+
+    private void ClipboardSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        _ = RefreshClipboardAsync();
+    }
+
+    private void ClipboardSearchClearButton_Click(object sender, RoutedEventArgs e)
+    {
+        ClipboardSearchBox.Text = string.Empty;
+    }
+
+    private static string FormatRelativeTime(DateTimeOffset utc)
+    {
+        TimeSpan age = DateTimeOffset.UtcNow - utc.ToUniversalTime();
+        if (age.TotalSeconds < 60) return "just now";
+        if (age.TotalMinutes < 60) return $"{(int)age.TotalMinutes}m ago";
+        if (age.TotalHours < 24) return $"{(int)age.TotalHours}h ago";
+        return $"{(int)age.TotalDays}d ago";
+    }
+
     private void TabButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out int index))
@@ -1842,6 +2338,7 @@ public partial class VisorWindow : Window
         {
             NowPlayingCard.Visibility = Visibility.Visible;
             FileShelfCard.Visibility = Visibility.Collapsed;
+            ClipboardCard.Visibility = Visibility.Collapsed;
             PlaceholderCard.Visibility = Visibility.Collapsed;
             RefreshAudioUi();
             UpdateTimelineUi();
@@ -1850,20 +2347,26 @@ public partial class VisorWindow : Window
         {
             NowPlayingCard.Visibility = Visibility.Collapsed;
             FileShelfCard.Visibility = Visibility.Visible;
+            ClipboardCard.Visibility = Visibility.Collapsed;
             PlaceholderCard.Visibility = Visibility.Collapsed;
             RenderShelfUi();
+        }
+        else if (_activeTabIndex == 2)
+        {
+            NowPlayingCard.Visibility = Visibility.Collapsed;
+            FileShelfCard.Visibility = Visibility.Collapsed;
+            ClipboardCard.Visibility = Visibility.Visible;
+            PlaceholderCard.Visibility = Visibility.Collapsed;
+            _ = RefreshClipboardAsync();
         }
         else
         {
             NowPlayingCard.Visibility = Visibility.Collapsed;
             FileShelfCard.Visibility = Visibility.Collapsed;
+            ClipboardCard.Visibility = Visibility.Collapsed;
             PlaceholderCard.Visibility = Visibility.Visible;
-            (TabTitleText.Text, TabDescriptionText.Text) = _activeTabIndex switch
-            {
-                2 => ("Clipboard History", "Stage 5 will index text, screenshots, colour codes, and files locally in SQLite with instant search, pinning, and password-manager privacy."),
-                3 => ("Outlook Calendar", "Stage 6 will read today's meetings locally from Classic Outlook (zero network calls) with countdown badges and one-click Join links."),
-                _ => ("VisorTray", string.Empty)
-            };
+            TabTitleText.Text = "Outlook Calendar";
+            TabDescriptionText.Text = "Stage 6 will read today's meetings locally from Classic Outlook (zero network calls) with countdown badges and one-click Join links.";
         }
 
         SyncMediaTimers();
@@ -1875,9 +2378,13 @@ public partial class VisorWindow : Window
         _hoverLeaveTimer.Stop();
         _transientPeekTimer.Stop();
         _dragLeaveTimer.Stop();
+        _shelfPruneTimer.Stop();
         _waveformTimer.Stop();
         _timelineTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+
+        _clipboardService?.Dispose();
+        _clipboardService = null;
 
         _dismissHookService?.Dispose();
         _dismissHookService = null;

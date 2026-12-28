@@ -561,6 +561,19 @@
                                                        FontSize="11"
                                                        Foreground="{StaticResource VisorTextMutedBrush}"
                                                        VerticalAlignment="Center" />
+                                            <Border x:Name="ShelfRetentionBadge"
+                                                    Background="#16FFFFFF"
+                                                    CornerRadius="6"
+                                                    Padding="5,1"
+                                                    Margin="7,0,0,0"
+                                                    VerticalAlignment="Center"
+                                                    ToolTip="Auto-remove staged files after retention window (configure in system tray)">
+                                                <TextBlock x:Name="ShelfRetentionText"
+                                                           Text="Auto: 1d"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="9.5"
+                                                           Foreground="{StaticResource VisorTextMutedBrush}" />
+                                            </Border>
                                         </StackPanel>
 
                                         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -630,7 +643,203 @@
                                 </Grid>
                             </Border>
 
-                            <!-- TABS 2..3: Placeholder cards for Stages 5-6 -->
+                            <!-- TAB 2: CLIPBOARD HISTORY -->
+                            <Border x:Name="ClipboardCard"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource VisorCardBrush}"
+                                    BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="10,8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Search + Privacy + Clear bar -->
+                                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Grid.Column="0"
+                                                Background="#14FFFFFF"
+                                                BorderBrush="#22FFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                Padding="7,2">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0"
+                                                           Text="🔍"
+                                                           FontSize="10.5"
+                                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,6,0" />
+                                                <TextBox x:Name="ClipboardSearchBox"
+                                                         Grid.Column="1"
+                                                         Background="Transparent"
+                                                         BorderThickness="0"
+                                                         Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                         CaretBrush="{StaticResource VisorAccentBrush}"
+                                                         FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                         FontSize="11.5"
+                                                         VerticalAlignment="Center"
+                                                         TextChanged="ClipboardSearchBox_TextChanged" />
+                                                <TextBlock x:Name="ClipboardSearchPlaceholder"
+                                                           Grid.Column="1"
+                                                           Text="Search clipboard history..."
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                                           VerticalAlignment="Center"
+                                                           IsHitTestVisible="False" />
+                                                <Button x:Name="ClipboardSearchClearButton"
+                                                        Grid.Column="2"
+                                                        Visibility="Collapsed"
+                                                        Style="{StaticResource VisorCloseButtonStyle}"
+                                                        Width="18"
+                                                        Height="18"
+                                                        Click="ClipboardSearchClearButton_Click">
+                                                    <TextBlock Text="✕" FontSize="9" />
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+
+                                        <Border x:Name="ClipboardPrivacyBadge"
+                                                Grid.Column="1"
+                                                Visibility="Collapsed"
+                                                Background="#26F59E0B"
+                                                CornerRadius="7"
+                                                Padding="6,2"
+                                                Margin="6,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="🔒 Private"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#FFFBBF24" />
+                                        </Border>
+
+                                        <Button x:Name="ClipboardClearButton"
+                                                Grid.Column="2"
+                                                Content="Clear"
+                                                ToolTip="Clear unpinned clipboard history"
+                                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                                Padding="8,3"
+                                                Margin="6,0,0,0"
+                                                FontSize="10.5"
+                                                Click="ClipboardClearButton_Click" />
+                                    </Grid>
+
+                                    <!-- Empty state -->
+                                    <Border x:Name="ClipboardEmptyState"
+                                            Grid.Row="1"
+                                            BorderBrush="#1AFFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="9"
+                                            Background="#08FFFFFF"
+                                            Padding="10">
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock x:Name="ClipboardEmptyTitle"
+                                                       Text="Clipboard history is empty"
+                                                       HorizontalAlignment="Center"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                            <TextBlock Text="Copy text, screenshots, colour codes (#hex / rgb), or files · Password managers are automatically ignored"
+                                                       Margin="0,3,0,0"
+                                                       HorizontalAlignment="Center"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- History items list -->
+                                    <ScrollViewer x:Name="ClipboardItemsScroller"
+                                                  Grid.Row="1"
+                                                  Visibility="Collapsed"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="ClipboardItemsPanel" />
+                                    </ScrollViewer>
+
+                                    <!-- Hover / Select preview strip -->
+                                    <Border x:Name="ClipboardPreviewBar"
+                                            Grid.Row="2"
+                                            Visibility="Collapsed"
+                                            Margin="0,6,0,0"
+                                            Background="#10FFFFFF"
+                                            BorderBrush="#1AFFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="8,5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <Border x:Name="ClipboardPreviewSwatch"
+                                                    Grid.Column="0"
+                                                    Width="22"
+                                                    Height="22"
+                                                    CornerRadius="5"
+                                                    BorderBrush="#55FFFFFF"
+                                                    BorderThickness="1"
+                                                    Margin="0,0,8,0"
+                                                    Visibility="Collapsed"
+                                                    VerticalAlignment="Center" />
+
+                                            <Border x:Name="ClipboardPreviewImageBorder"
+                                                    Grid.Column="0"
+                                                    Width="36"
+                                                    Height="24"
+                                                    CornerRadius="4"
+                                                    ClipToBounds="True"
+                                                    Margin="0,0,8,0"
+                                                    Visibility="Collapsed"
+                                                    VerticalAlignment="Center">
+                                                <Image x:Name="ClipboardPreviewImage" Stretch="UniformToFill" />
+                                            </Border>
+
+                                            <TextBlock x:Name="ClipboardPreviewText"
+                                                       Grid.Column="1"
+                                                       Text=""
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       MaxHeight="28"
+                                                       TextWrapping="Wrap"
+                                                       VerticalAlignment="Center" />
+
+                                            <TextBlock x:Name="ClipboardPreviewMeta"
+                                                       Grid.Column="2"
+                                                       Text=""
+                                                       Margin="8,0,0,0"
+                                                       FontFamily="Consolas, Segoe UI"
+                                                       FontSize="9.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <!-- TAB 3: Placeholder card for Stage 6 -->
                             <Border x:Name="PlaceholderCard"
                                     Visibility="Collapsed"
                                     Background="{StaticResource VisorCardBrush}"

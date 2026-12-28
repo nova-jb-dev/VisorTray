@@ -97,6 +97,11 @@ public sealed class SettingsStore
             s.ClipboardRetentionDays = 7;
         }
 
+        if (s.ShelfRetentionHours is not (0 or 5 or 24 or 168 or 720))
+        {
+            s.ShelfRetentionHours = 24;
+        }
+
         if (s.PreMeetingAlertMinutes < 0 || s.PreMeetingAlertMinutes > 60)
         {
             s.PreMeetingAlertMinutes = 5;

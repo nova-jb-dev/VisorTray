@@ -85,6 +85,52 @@ public sealed class LocalFileShelfStoreTests : IDisposable
         Assert.True(File.Exists(Path.Combine(folder, "sub", "b.txt")));
     }
 
+    [Fact]
+    public async Task PruneExpiredAsync_RemovesExpiredStagedCopies_AndLeavesFreshAndOriginalsUntouched()
+    {
+        string origOld = Path.Combine(_sourceDir, "old.txt");
+        string origFresh = Path.Combine(_sourceDir, "fresh.txt");
+        await File.WriteAllTextAsync(origOld, "old");
+        await File.WriteAllTextAsync(origFresh, "fresh");
+
+        var store = new LocalFileShelfStore(_shelfDir);
+        var itemOld = await store.StageFileAsync(origOld);
+        var itemFresh = await store.StageFileAsync(origFresh);
+
+        // Backdate itemOld in shelf.json to 10 hours ago
+        string indexPath = Path.Combine(_shelfDir, "shelf.json");
+        string json = await File.ReadAllTextAsync(indexPath);
+        string backdated = DateTimeOffset.UtcNow.AddHours(-10).ToString("O");
+        json = json.Replace(itemOld.AddedUtc.ToString("O"), backdated);
+        // Handle System.Text.Json default ISO format by rewriting via a fresh parsed list
+        var list = System.Text.Json.JsonSerializer.Deserialize<List<VisorTray.Core.Abstractions.ShelfItem>>(
+            json,
+            new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true })!;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i].Id == itemOld.Id)
+            {
+                list[i] = list[i] with { AddedUtc = DateTimeOffset.UtcNow.AddHours(-10) };
+            }
+        }
+        await File.WriteAllTextAsync(
+            indexPath,
+            System.Text.Json.JsonSerializer.Serialize(list, new System.Text.Json.JsonSerializerOptions
+            {
+                WriteIndented = true,
+                PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase
+            }));
+
+        var reloaded = new LocalFileShelfStore(_shelfDir);
+        int pruned = await reloaded.PruneExpiredAsync(TimeSpan.FromHours(5));
+
+        Assert.Equal(1, pruned);
+        Assert.False(File.Exists(itemOld.StagedPath));
+        Assert.True(File.Exists(origOld)); // original untouched!
+        Assert.True(File.Exists(itemFresh.StagedPath));
+        Assert.Single(await reloaded.GetItemsAsync());
+    }
+
     [Theory]
     [InlineData(0, "0 B")]
     [InlineData(512, "512 B")]

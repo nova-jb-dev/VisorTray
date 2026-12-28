@@ -16,7 +16,9 @@ public sealed record ClipboardEntry(
     DateTimeOffset CapturedUtc,
     bool IsPinned,
     string? PayloadPath = null,
-    string? SourceApp = null);
+    string? SourceApp = null,
+    string? FullText = null,
+    string? ExtraMeta = null);
 
 public interface IClipboardHistoryStore
 {
@@ -24,5 +26,6 @@ public interface IClipboardHistoryStore
     Task<IReadOnlyList<ClipboardEntry>> QueryAsync(string? search = null, int limit = 100, CancellationToken cancellationToken = default);
     Task SetPinnedAsync(string id, bool pinned, CancellationToken cancellationToken = default);
     Task DeleteAsync(string id, CancellationToken cancellationToken = default);
+    Task ClearUnpinnedAsync(CancellationToken cancellationToken = default);
     Task<int> PruneExpiredAsync(TimeSpan maxAge, CancellationToken cancellationToken = default);
 }

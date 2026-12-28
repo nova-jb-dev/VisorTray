@@ -15,6 +15,7 @@ internal static class NativeMethods
     public const nint WsExNoActivate = 0x08000000;
 
     public const int WmMouseActivate = 0x0021;
+    public const int MaActivate = 1;
     public const int MaNoActivate = 3;
 
     public const int WmNcHitTest = 0x0084;
@@ -26,6 +27,7 @@ internal static class NativeMethods
 
     public const int WmDpiChanged = 0x02E0;
     public const int WmHotkey = 0x0312;
+    public const int WmClipboardUpdate = 0x031D;
 
     public const uint WdaNone = 0x00000000;
     public const uint WdaExcludeFromCapture = 0x00000011;
@@ -323,6 +325,109 @@ internal static class NativeMethods
 
         snapshot = new VisorTray.Core.Hud.PowerStatusSnapshot(hasBattery, pluggedIn, pct);
         return true;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct INPUT
+    {
+        public uint type;
+        public InputUnion U;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    public struct InputUnion
+    {
+        [FieldOffset(0)] public MOUSEINPUT mi;
+        [FieldOffset(0)] public KEYBDINPUT ki;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct KEYBDINPUT
+    {
+        public ushort wVk;
+        public ushort wScan;
+        public uint dwFlags;
+        public uint time;
+        public nuint dwExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool AddClipboardFormatListener(nint hwnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool RemoveClipboardFormatListener(nint hwnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint RegisterClipboardFormatW(string lpszFormat);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsClipboardFormatAvailable(uint format);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool OpenClipboard(nint hWndNewOwner);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool CloseClipboard();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint GetClipboardData(uint uFormat);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern nint GlobalLock(nint hMem);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GlobalUnlock(nint hMem);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern nuint GlobalSize(nint hMem);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetForegroundWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    public static void SendCtrlV()
+    {
+        const uint inputKeyboard = 1;
+        const uint keyEventKeyUp = 0x0002;
+        const ushort vkControl = 0x11;
+        const ushort vkV = 0x56;
+
+        INPUT[] inputs =
+        [
+            new INPUT { type = inputKeyboard, U = new InputUnion { ki = new KEYBDINPUT { wVk = vkControl } } },
+            new INPUT { type = inputKeyboard, U = new InputUnion { ki = new KEYBDINPUT { wVk = vkV } } },
+            new INPUT { type = inputKeyboard, U = new InputUnion { ki = new KEYBDINPUT { wVk = vkV, dwFlags = keyEventKeyUp } } },
+            new INPUT { type = inputKeyboard, U = new InputUnion { ki = new KEYBDINPUT { wVk = vkControl, dwFlags = keyEventKeyUp } } }
+        ];
+
+        SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
     }
 
     public static (int X, int Y) UnpackSignedCoordinates(nint lParam)

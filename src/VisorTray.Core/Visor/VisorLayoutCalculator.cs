@@ -55,7 +55,7 @@ public static class VisorLayoutCalculator
     public const double PeekHeight = 48.0;
 
     public const double ExpandedWidth = 480.0;
-    public const double ExpandedHeight = 272.0;
+    public const double ExpandedHeight = 296.0;
 
     public static VisorTargetMetrics GetTargetMetrics(VisorVisualState state, VisorStyle style)
     {

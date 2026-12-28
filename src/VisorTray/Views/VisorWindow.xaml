@@ -143,11 +143,48 @@
                                        Margin="0,-1,0,0" />
                         </StackPanel>
 
-                        <!-- Right visual: waveform (when media active) or status badge + close button -->
+                        <!-- Right visual: mic/cam indicator + waveform (when media active) or status badge + close button -->
                         <StackPanel Grid.Column="2"
                                     Orientation="Horizontal"
                                     VerticalAlignment="Center"
                                     Margin="8,0,0,0">
+                            <Border x:Name="PrivacyIndicatorBadge"
+                                    Visibility="Collapsed"
+                                    Background="#22FFFFFF"
+                                    BorderBrush="#38FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="6,2.5"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center"
+                                    MouseLeftButtonDown="PrivacyIndicatorBadge_MouseLeftButtonDown">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Ellipse x:Name="MicActiveDot"
+                                             Width="6.5"
+                                             Height="6.5"
+                                             Fill="#FFF97316"
+                                             VerticalAlignment="Center"
+                                             Visibility="Collapsed" />
+                                    <Ellipse x:Name="CamActiveDot"
+                                             Width="6.5"
+                                             Height="6.5"
+                                             Fill="#FF22C55E"
+                                             Margin="4,0,0,0"
+                                             VerticalAlignment="Center"
+                                             Visibility="Collapsed" />
+                                    <TextBlock x:Name="PrivacyIndicatorText"
+                                               Visibility="Collapsed"
+                                               Margin="5,0,0,0"
+                                               MaxWidth="148"
+                                               TextTrimming="CharacterEllipsis"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"
+                                               Foreground="{StaticResource VisorTextSecondaryBrush}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Border>
+
                             <StackPanel x:Name="CompactWaveformPanel"
                                         Orientation="Horizontal"
                                         Height="16"
@@ -452,11 +489,11 @@
                                                        VerticalAlignment="Center" />
                                         </Grid>
 
-                                        <!-- Volume + Core Audio Output Switcher row -->
+                                        <!-- Volume + Core Audio Output & Input Switcher row -->
                                         <Grid Grid.Row="3" Margin="0,8,0,0" VerticalAlignment="Bottom">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="120" />
+                                                <ColumnDefinition Width="90" />
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
@@ -477,39 +514,74 @@
                                                     Minimum="0"
                                                     Maximum="100"
                                                     Value="50"
-                                                    Margin="4,0,6,0"
+                                                    Margin="4,0,4,0"
                                                     ValueChanged="VolumeSlider_ValueChanged" />
 
                                             <TextBlock x:Name="VolumePercentText"
                                                        Grid.Column="2"
                                                        Text="50%"
-                                                       Width="32"
+                                                       Width="30"
                                                        FontFamily="Consolas, Segoe UI"
                                                        FontSize="10.5"
                                                        Foreground="{StaticResource VisorTextMutedBrush}"
                                                        VerticalAlignment="Center" />
 
-                                            <Button x:Name="OutputDeviceButton"
-                                                    Grid.Column="3"
-                                                    HorizontalAlignment="Right"
-                                                    Style="{StaticResource VisorPillChipButtonStyle}"
-                                                    MaxWidth="210"
-                                                    ToolTip="Switch Audio Output Device"
-                                                    Click="OutputDeviceButton_Click">
-                                                <StackPanel Orientation="Horizontal">
-                                                    <TextBlock Text="🎧 " FontSize="10.5" VerticalAlignment="Center" />
-                                                    <TextBlock x:Name="OutputDeviceButtonText"
-                                                               Text="Audio Output"
-                                                               MaxWidth="156"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               VerticalAlignment="Center" />
-                                                    <TextBlock Text=" ▾" FontSize="10" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
+                                            <Grid Grid.Column="3" Margin="4,0,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="5" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Button x:Name="OutputDeviceButton"
+                                                        Grid.Column="0"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Center"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        Padding="6,4"
+                                                        ToolTip="Switch Audio Output Device"
+                                                        Click="OutputDeviceButton_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <TextBlock Text="🎧 " FontSize="10" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="OutputDeviceButtonText"
+                                                                   Text="Output"
+                                                                   MaxWidth="82"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Text=" ▾" FontSize="9.5" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <Button x:Name="InputDeviceButton"
+                                                        Grid.Column="2"
+                                                        HorizontalAlignment="Stretch"
+                                                        HorizontalContentAlignment="Center"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        Padding="6,4"
+                                                        ToolTip="Switch Audio Input (Microphone)"
+                                                        Click="InputDeviceButton_Click">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse x:Name="InputDeviceLiveDot"
+                                                                 Width="5.5"
+                                                                 Height="5.5"
+                                                                 Fill="#FFF97316"
+                                                                 Margin="0,0,4,0"
+                                                                 VerticalAlignment="Center"
+                                                                 Visibility="Collapsed" />
+                                                        <TextBlock Text="🎙 " FontSize="10" VerticalAlignment="Center" />
+                                                        <TextBlock x:Name="InputDeviceButtonText"
+                                                                   Text="Input"
+                                                                   MaxWidth="78"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" />
+                                                        <TextBlock Text=" ▾" FontSize="9.5" Foreground="{StaticResource VisorTextMutedBrush}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
                                         </Grid>
                                     </Grid>
 
-                                    <!-- Zero-focus-steal inline Audio Output Device picker overlay -->
+                                    <!-- Zero-focus-steal inline Audio Output / Input Device picker overlay -->
                                     <Border x:Name="OutputDeviceOverlay"
                                             Visibility="Collapsed"
                                             Background="#FA0F141F"
@@ -521,12 +593,21 @@
                                                 <RowDefinition Height="*" />
                                             </Grid.RowDefinitions>
                                             <Grid Grid.Row="0" Margin="0,0,0,6">
-                                                <TextBlock Text="Audio Output Device"
-                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                           FontSize="12"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
-                                                           VerticalAlignment="Center" />
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button x:Name="AudioOverlayOutputTab"
+                                                            Content="🎧 Output"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="8,3"
+                                                            Margin="0,0,6,0"
+                                                            FontSize="10.5"
+                                                            Click="AudioOverlayOutputTab_Click" />
+                                                    <Button x:Name="AudioOverlayInputTab"
+                                                            Content="🎙 Input"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="8,3"
+                                                            FontSize="10.5"
+                                                            Click="AudioOverlayInputTab_Click" />
+                                                </StackPanel>
                                                 <Button HorizontalAlignment="Right"
                                                         Style="{StaticResource VisorCloseButtonStyle}"
                                                         Click="CloseOutputOverlayButton_Click">

@@ -158,6 +158,7 @@ public partial class SettingsWindow : Window
             EnableNowPlayingCheck.IsChecked = s.EnableNowPlaying;
             EnableVolumeHudCheck.IsChecked = s.EnableVolumeHud;
             EnableChargingPeekCheck.IsChecked = s.EnableChargingPeek;
+            EnableMediaPrivacyIndicatorsCheck.IsChecked = s.EnableMediaPrivacyIndicators;
             EnableFileShelfCheck.IsChecked = s.EnableFileShelf;
             SelectComboByTag(ShelfRetentionCombo, s.ShelfRetentionHours.ToString());
 
@@ -249,6 +250,7 @@ public partial class SettingsWindow : Window
             s.EnableNowPlaying = EnableNowPlayingCheck.IsChecked == true;
             s.EnableVolumeHud = EnableVolumeHudCheck.IsChecked == true;
             s.EnableChargingPeek = EnableChargingPeekCheck.IsChecked == true;
+            s.EnableMediaPrivacyIndicators = EnableMediaPrivacyIndicatorsCheck.IsChecked == true;
             s.EnableFileShelf = EnableFileShelfCheck.IsChecked == true;
             if (int.TryParse(GetSelectedTag(ShelfRetentionCombo), out int shelfHours))
             {

@@ -27,6 +27,11 @@ public sealed record AudioOutputDeviceInfo(
     string Name,
     bool IsDefault);
 
+public sealed record AudioInputDeviceInfo(
+    string Id,
+    string Name,
+    bool IsDefault);
+
 public static class TimelineEstimator
 {
     public static TimeSpan EstimatePosition(MediaSessionSnapshot session, DateTimeOffset nowUtc)

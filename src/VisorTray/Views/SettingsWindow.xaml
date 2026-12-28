@@ -663,6 +663,18 @@
                                 <CheckBox x:Name="EnableChargingPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>
 
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Mic &amp; Webcam Active Indicator" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Subtle pill indicator when apps use your mic or camera" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="EnableMediaPrivacyIndicatorsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
                             <Border Height="1" Background="#14FFFFFF" Margin="0,2,0,12" />
 
                             <Grid Margin="0,0,0,10">

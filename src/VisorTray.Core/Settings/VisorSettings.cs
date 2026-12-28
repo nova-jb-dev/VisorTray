@@ -19,6 +19,14 @@ public enum CalendarProviderMode
     Disabled
 }
 
+public enum OmnisearchWebEngine
+{
+    Google,
+    DuckDuckGo,
+    Bing,
+    Brave
+}
+
 public sealed class VisorSettings
 {
     public VisorStyle Style { get; set; } = VisorStyle.FlushTopEdge;
@@ -35,13 +43,19 @@ public sealed class VisorSettings
 
     public string ToggleHotkey { get; set; } = "Ctrl+Alt+Space";
     public string ClipboardHotkey { get; set; } = "Ctrl+Alt+V";
+    public string OmnisearchHotkey { get; set; } = "Ctrl+Alt+K";
 
     public bool EnableNowPlaying { get; set; } = true;
     public bool EnableVolumeHud { get; set; } = true;
     public bool EnableChargingPeek { get; set; } = true;
+    public bool EnableMediaPrivacyIndicators { get; set; } = true;
     public bool EnableFileShelf { get; set; } = true;
+    public bool EnableDownloadsWatcher { get; set; } = true;
     public bool EnableClipboardHistory { get; set; } = true;
     public bool EnableCalendar { get; set; } = true;
+    public bool EnableOmnisearch { get; set; } = true;
+
+    public OmnisearchWebEngine SearchEngine { get; set; } = OmnisearchWebEngine.Google;
 
     /// <summary>
     /// Auto-remove unpinned Clipboard History items after this many hours (0 = Off/Manual, 6, 24, 168, 720).

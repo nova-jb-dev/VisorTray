@@ -15,6 +15,7 @@ using VisorTray.Core.Clipboard;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
 using VisorTray.Core.Physics;
+using VisorTray.Core.Privacy;
 using VisorTray.Core.Settings;
 using VisorTray.Core.Shelf;
 using VisorTray.Core.Visor;
@@ -82,11 +83,21 @@ public partial class VisorWindow : Window
     private long _lastWaveTicks;
     private int _activeTabIndex;
 
+    private enum AudioDeviceOverlayMode
+    {
+        None,
+        Output,
+        Input
+    }
+
     private GlobalHotkeyService? _hotkeyService;
     private FullscreenMonitorService? _fullscreenService;
     private DismissInputHookService? _dismissHookService;
     private MediaSessionService? _mediaService;
     private CoreAudioService? _audioService;
+    private PrivacyDeviceMonitorService? _privacyMonitorService;
+    private PrivacyActivitySnapshot _privacyActivity = PrivacyActivitySnapshot.Empty;
+    private AudioDeviceOverlayMode _audioOverlayMode = AudioDeviceOverlayMode.None;
 
     private string? _lastRenderedArtKey;
     private BitmapImage? _cachedArtworkImage;
@@ -211,6 +222,10 @@ public partial class VisorWindow : Window
         _audioService.VolumeChanged += (_, args) => OnSystemVolumeChanged(args);
         RefreshAudioUi();
 
+        _privacyMonitorService = new PrivacyDeviceMonitorService(Dispatcher);
+        _privacyMonitorService.ActivityChanged += (_, snapshot) => OnPrivacyActivityChanged(snapshot);
+        _privacyMonitorService.Configure(_settings.EnableMediaPrivacyIndicators);
+
         if (NativeMethods.TryGetPowerStatus(out var initialPower))
         {
             _powerStatusEvaluator.Observe(initialPower);
@@ -245,6 +260,7 @@ public partial class VisorWindow : Window
         bool captureChanged = _settings.ExcludeFromScreenCapture != updated.ExcludeFromScreenCapture;
         bool fullscreenChanged = _settings.HideInFullscreen != updated.HideInFullscreen;
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
+        bool privacyIndicatorsChanged = _settings.EnableMediaPrivacyIndicators != updated.EnableMediaPrivacyIndicators;
         bool clipboardConfigChanged =
             _settings.EnableClipboardHistory != updated.EnableClipboardHistory ||
             _settings.ClipboardRetentionHours != updated.ClipboardRetentionHours;
@@ -281,6 +297,15 @@ public partial class VisorWindow : Window
             }
 
             OnMediaSessionsUpdated();
+        }
+
+        if (privacyIndicatorsChanged)
+        {
+            _privacyMonitorService?.Configure(_settings.EnableMediaPrivacyIndicators);
+            if (!_settings.EnableMediaPrivacyIndicators)
+            {
+                _privacyActivity = PrivacyActivitySnapshot.Empty;
+            }
         }
 
         if (clipboardConfigChanged)
@@ -331,7 +356,7 @@ public partial class VisorWindow : Window
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
-        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+        CloseAudioDeviceOverlay();
         _stateMachine.Collapse();
     }
 
@@ -447,6 +472,11 @@ public partial class VisorWindow : Window
             return _shelfItems.Count == 1 ? "1 file on Shelf" : $"{_shelfItems.Count} files on Shelf";
         }
 
+        if (_settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive)
+        {
+            return _privacyActivity.ExpandedBadgeText;
+        }
+
         return $"{AppVersionInfo.DisplayTag} · Ready";
     }
 
@@ -492,7 +522,7 @@ public partial class VisorWindow : Window
         }
         else
         {
-            OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+            CloseAudioDeviceOverlay();
             ShelfDropOverlay.Visibility = Visibility.Collapsed;
             if (state == VisorVisualState.Hidden)
             {
@@ -810,6 +840,8 @@ public partial class VisorWindow : Window
             }
         }
 
+        UpdatePrivacyIndicatorUi(state, showingHud);
+
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
         FooterModeText.Text = $"{styleLabel} · {idleLabel}";
@@ -941,6 +973,95 @@ public partial class VisorWindow : Window
         DurationTimeText.Text = TimelineEstimator.FormatTimestamp(active.Duration);
     }
 
+    private void OnPrivacyActivityChanged(PrivacyActivitySnapshot snapshot)
+    {
+        _privacyActivity = snapshot;
+        UpdateChromeForState(_stateMachine.CurrentState);
+        RefreshInputActiveHighlight();
+    }
+
+    private void UpdatePrivacyIndicatorUi(VisorVisualState state, bool showingHud)
+    {
+        bool show = _settings.EnableMediaPrivacyIndicators &&
+                    _privacyActivity.IsAnyActive &&
+                    !showingHud &&
+                    state is VisorVisualState.Compact or VisorVisualState.Peek or VisorVisualState.Expanded;
+
+        if (!show)
+        {
+            PrivacyIndicatorBadge.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        bool mic = _privacyActivity.IsMicrophoneActive;
+        bool cam = _privacyActivity.IsCameraActive;
+
+        MicActiveDot.Visibility = mic ? Visibility.Visible : Visibility.Collapsed;
+        CamActiveDot.Visibility = cam ? Visibility.Visible : Visibility.Collapsed;
+        CamActiveDot.Margin = mic && cam ? new Thickness(4, 0, 0, 0) : new Thickness(0);
+
+        bool isExpanded = state == VisorVisualState.Expanded;
+        if (isExpanded)
+        {
+            PrivacyIndicatorText.Text = _privacyActivity.ExpandedBadgeText;
+            PrivacyIndicatorText.Visibility = Visibility.Visible;
+            PrivacyIndicatorBadge.Padding = new Thickness(7, 2.5, 8, 2.5);
+            PrivacyIndicatorBadge.Cursor = System.Windows.Input.Cursors.Hand;
+        }
+        else
+        {
+            PrivacyIndicatorText.Visibility = Visibility.Collapsed;
+            PrivacyIndicatorBadge.Padding = new Thickness(5.5, 3, 5.5, 3);
+            PrivacyIndicatorBadge.Cursor = System.Windows.Input.Cursors.Arrow;
+        }
+
+        if (mic && !cam)
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#F97316", 0x26);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#F97316", 0x5C);
+            PrivacyIndicatorText.Foreground = ParseBrush("#FDBA74", "#FDBA74");
+        }
+        else if (cam && !mic)
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#22C55E", 0x26);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#22C55E", 0x5C);
+            PrivacyIndicatorText.Foreground = ParseBrush("#86EFAC", "#86EFAC");
+        }
+        else
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#FFFFFF", 0x1E);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#FFFFFF", 0x38);
+            PrivacyIndicatorText.Foreground = (Brush)FindResource("VisorTextPrimaryBrush");
+        }
+
+        PrivacyIndicatorBadge.ToolTip = isExpanded
+            ? $"{_privacyActivity.CompactTooltip} · Click to switch microphone"
+            : _privacyActivity.CompactTooltip;
+        PrivacyIndicatorBadge.Visibility = Visibility.Visible;
+    }
+
+    private void RefreshInputActiveHighlight()
+    {
+        bool micActive = _settings.EnableMediaPrivacyIndicators && _privacyActivity.IsMicrophoneActive;
+        InputDeviceLiveDot.Visibility = micActive ? Visibility.Visible : Visibility.Collapsed;
+        InputDeviceButton.BorderBrush = micActive
+            ? ParseSoftBrush("#F97316", 0x66)
+            : System.Windows.Media.Brushes.Transparent;
+        InputDeviceButton.BorderThickness = micActive ? new Thickness(1) : new Thickness(0);
+    }
+
+    private void PrivacyIndicatorBadge_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_stateMachine.IsPinnedExpanded)
+        {
+            return;
+        }
+
+        SelectTab(0);
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Input);
+        e.Handled = true;
+    }
+
     private void RefreshAudioUi()
     {
         if (_audioService is null)
@@ -950,13 +1071,32 @@ public partial class VisorWindow : Window
 
         ApplyVolumeSnapshotToExpandedControls(_audioService.GetMasterVolume());
 
-        var devices = _audioService.GetOutputDevices();
-        var current = devices.FirstOrDefault(d => d.IsDefault) ?? devices.FirstOrDefault();
-        OutputDeviceButtonText.Text = current?.Name ?? "No Audio Output";
+        var outputDevices = _audioService.GetOutputDevices();
+        var currentOutput = outputDevices.FirstOrDefault(d => d.IsDefault) ?? outputDevices.FirstOrDefault();
+        OutputDeviceButtonText.Text = currentOutput?.Name ?? "No Output";
+        OutputDeviceButton.ToolTip = currentOutput is not null
+            ? $"Output: {currentOutput.Name} (click to switch)"
+            : "Switch Audio Output Device";
+
+        var inputDevices = _audioService.GetInputDevices();
+        var currentInput = inputDevices.FirstOrDefault(d => d.IsDefault) ?? inputDevices.FirstOrDefault();
+        InputDeviceButtonText.Text = currentInput?.Name ?? "No Input";
+        InputDeviceButton.ToolTip = currentInput is not null
+            ? $"Input: {currentInput.Name} (click to switch)"
+            : "Switch Audio Input (Microphone)";
+
+        RefreshInputActiveHighlight();
 
         if (OutputDeviceOverlay.Visibility == Visibility.Visible)
         {
-            PopulateOutputDeviceList(devices);
+            if (_audioOverlayMode == AudioDeviceOverlayMode.Input)
+            {
+                PopulateInputDeviceList(inputDevices);
+            }
+            else
+            {
+                PopulateOutputDeviceList(outputDevices);
+            }
         }
     }
 
@@ -1079,13 +1219,35 @@ public partial class VisorWindow : Window
 
     private void PopulateOutputDeviceList(IReadOnlyList<AudioOutputDeviceInfo> devices)
     {
+        PopulateAudioDeviceList(
+            devices.Select(d => (d.Id, d.Name, d.IsDefault)).ToList(),
+            emptyMessage: "No active audio output devices detected.",
+            accentHex: "#38BDF8",
+            onSelect: targetId => _audioService?.SetDefaultOutputDevice(targetId));
+    }
+
+    private void PopulateInputDeviceList(IReadOnlyList<AudioInputDeviceInfo> devices)
+    {
+        PopulateAudioDeviceList(
+            devices.Select(d => (d.Id, d.Name, d.IsDefault)).ToList(),
+            emptyMessage: "No active microphone / input devices detected.",
+            accentHex: "#F97316",
+            onSelect: targetId => _audioService?.SetDefaultInputDevice(targetId));
+    }
+
+    private void PopulateAudioDeviceList(
+        IReadOnlyList<(string Id, string Name, bool IsDefault)> devices,
+        string emptyMessage,
+        string accentHex,
+        Action<string> onSelect)
+    {
         OutputDeviceListPanel.Children.Clear();
 
         if (devices.Count == 0)
         {
             OutputDeviceListPanel.Children.Add(new TextBlock
             {
-                Text = "No active audio output devices detected.",
+                Text = emptyMessage,
                 Foreground = (Brush)FindResource("VisorTextMutedBrush"),
                 FontSize = 11.5,
                 Margin = new Thickness(4, 6, 4, 6)
@@ -1093,7 +1255,7 @@ public partial class VisorWindow : Window
             return;
         }
 
-        Brush accent = (Brush)FindResource("VisorAccentBrush");
+        Brush accent = ParseBrush(accentHex, "#38BDF8");
         foreach (var device in devices)
         {
             var btn = new Button
@@ -1102,7 +1264,7 @@ public partial class VisorWindow : Window
                 HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
                 Margin = new Thickness(0, 0, 0, 3),
                 Padding = new Thickness(10, 6, 10, 6),
-                Background = device.IsDefault ? ParseSoftBrush("#38BDF8", 0x22) : System.Windows.Media.Brushes.Transparent,
+                Background = device.IsDefault ? ParseSoftBrush(accentHex, 0x22) : System.Windows.Media.Brushes.Transparent,
                 Foreground = device.IsDefault ? accent : (Brush)FindResource("VisorTextSecondaryBrush")
             };
 
@@ -1134,13 +1296,58 @@ public partial class VisorWindow : Window
             string targetId = device.Id;
             btn.Click += (_, _) =>
             {
-                _audioService?.SetDefaultOutputDevice(targetId);
-                OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+                onSelect(targetId);
+                CloseAudioDeviceOverlay();
                 RefreshAudioUi();
             };
 
             OutputDeviceListPanel.Children.Add(btn);
         }
+    }
+
+    private void OpenAudioDeviceOverlay(AudioDeviceOverlayMode mode)
+    {
+        if (_audioService is null || mode == AudioDeviceOverlayMode.None)
+        {
+            return;
+        }
+
+        _audioOverlayMode = mode;
+        UpdateAudioOverlayTabStyles();
+
+        if (mode == AudioDeviceOverlayMode.Input)
+        {
+            PopulateInputDeviceList(_audioService.GetInputDevices());
+        }
+        else
+        {
+            PopulateOutputDeviceList(_audioService.GetOutputDevices());
+        }
+
+        OutputDeviceOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseAudioDeviceOverlay()
+    {
+        _audioOverlayMode = AudioDeviceOverlayMode.None;
+        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void UpdateAudioOverlayTabStyles()
+    {
+        bool isOutput = _audioOverlayMode == AudioDeviceOverlayMode.Output;
+        Brush outputAccent = ParseBrush("#38BDF8", "#38BDF8");
+        Brush inputAccent = ParseBrush("#F97316", "#F97316");
+        Brush inactiveBg = ParseSoftBrush("#FFFFFF", 0x10);
+        Brush inactiveFg = (Brush)FindResource("VisorTextSecondaryBrush");
+
+        AudioOverlayOutputTab.Background = isOutput ? ParseSoftBrush("#38BDF8", 0x2E) : inactiveBg;
+        AudioOverlayOutputTab.Foreground = isOutput ? outputAccent : inactiveFg;
+        AudioOverlayOutputTab.FontWeight = isOutput ? FontWeights.SemiBold : FontWeights.Normal;
+
+        AudioOverlayInputTab.Background = !isOutput ? ParseSoftBrush("#F97316", 0x2E) : inactiveBg;
+        AudioOverlayInputTab.Foreground = !isOutput ? inputAccent : inactiveFg;
+        AudioOverlayInputTab.FontWeight = !isOutput ? FontWeights.SemiBold : FontWeights.Normal;
     }
 
     private void SyncMediaTimers()
@@ -1514,22 +1721,35 @@ public partial class VisorWindow : Window
 
     private void OutputDeviceButton_Click(object sender, RoutedEventArgs e)
     {
-        if (OutputDeviceOverlay.Visibility == Visibility.Visible)
+        if (OutputDeviceOverlay.Visibility == Visibility.Visible && _audioOverlayMode == AudioDeviceOverlayMode.Output)
         {
-            OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+            CloseAudioDeviceOverlay();
             return;
         }
 
-        if (_audioService is not null)
-        {
-            PopulateOutputDeviceList(_audioService.GetOutputDevices());
-            OutputDeviceOverlay.Visibility = Visibility.Visible;
-        }
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Output);
     }
+
+    private void InputDeviceButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (OutputDeviceOverlay.Visibility == Visibility.Visible && _audioOverlayMode == AudioDeviceOverlayMode.Input)
+        {
+            CloseAudioDeviceOverlay();
+            return;
+        }
+
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Input);
+    }
+
+    private void AudioOverlayOutputTab_Click(object sender, RoutedEventArgs e) =>
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Output);
+
+    private void AudioOverlayInputTab_Click(object sender, RoutedEventArgs e) =>
+        OpenAudioDeviceOverlay(AudioDeviceOverlayMode.Input);
 
     private void CloseOutputOverlayButton_Click(object sender, RoutedEventArgs e)
     {
-        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+        CloseAudioDeviceOverlay();
     }
 
     // -------------------------------------------------------------------------
@@ -2767,7 +2987,7 @@ public partial class VisorWindow : Window
     private void SelectTab(int index)
     {
         _activeTabIndex = index;
-        OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+        CloseAudioDeviceOverlay();
 
         Button[] tabs = [TabNowPlaying, TabShelf, TabClipboard, TabCalendar];
         Brush activeBg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#2238BDF8"));
@@ -2849,6 +3069,9 @@ public partial class VisorWindow : Window
 
         _audioService?.Dispose();
         _audioService = null;
+
+        _privacyMonitorService?.Dispose();
+        _privacyMonitorService = null;
 
         if (_hwndSource is not null)
         {

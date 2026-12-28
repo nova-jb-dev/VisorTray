@@ -92,7 +92,7 @@ public partial class App : Application
         _trayFlyout = new TrayFlyoutWindow(
             getSettings: () => _settings,
             isVisorHidden: () => _visorWindow?.IsManuallyHidden ?? false,
-            getLiveStatus: () => _visorWindow?.GetLiveStatusSummary() ?? "v0.1.0-beta · Ready",
+            getLiveStatus: () => _visorWindow?.GetLiveStatusSummary() ?? $"{AppVersionInfo.DisplayTag} · Ready",
             getAvailableUpdate: () => _updateService?.AvailableUpdate,
             mutateSettings: UpdateSettings,
             onToggleExpand: () => _visorWindow?.TogglePinnedExpanded(),
@@ -106,7 +106,7 @@ public partial class App : Application
 
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "VisorTray v0.1.0-beta",
+            Text = $"VisorTray {AppVersionInfo.DisplayTag}",
             Icon = LoadTrayIcon(),
             Visible = true
         };
@@ -185,7 +185,7 @@ public partial class App : Application
 
         string text = update is not null
             ? $"VisorTray · Update {update.LatestTag} available"
-            : "VisorTray v0.1.0-beta";
+            : $"VisorTray {AppVersionInfo.DisplayTag}";
         _trayIcon.Text = text.Length <= 63 ? text : text[..63];
     }
 

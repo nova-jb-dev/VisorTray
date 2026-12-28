@@ -804,7 +804,8 @@
                     BorderThickness="0,1,0,0"
                     Padding="18,10">
                 <Grid>
-                    <TextBlock Text="VisorTray v0.1.0-beta · Brackley Dev"
+                    <TextBlock x:Name="FooterVersionText"
+                               Text="VisorTray · Brackley Dev"
                                FontFamily="Segoe UI Variable Text, Segoe UI"
                                FontSize="11"
                                Foreground="#FF64748B"

@@ -44,6 +44,7 @@ public partial class SettingsWindow : Window
         _onOpenDataFolder = onOpenDataFolder;
 
         InitializeComponent();
+        FooterVersionText.Text = $"VisorTray {AppVersionInfo.DisplayTag} · Brackley Dev";
 
         _savedFadeTimer = new DispatcherTimer
         {

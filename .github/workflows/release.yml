@@ -44,18 +44,26 @@ jobs:
           $tag = "v$version"
           if ($env:GITHUB_REF -like "refs/tags/*") {
             $tag = $env:GITHUB_REF.Substring("refs/tags/".Length)
+            $version = $tag.TrimStart('v', 'V')
           } elseif ("${{ inputs.release_tag }}" -ne "") {
             $tag = "${{ inputs.release_tag }}"
+            $version = $tag.TrimStart('v', 'V')
           }
 
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $cleanVersion = ($version -split '-')[0]
+          $isPrerelease = if ($tag -match '-') { "true" } else { "false" }
+
+          "version=$cleanVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "info_version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Resolved version=$version, tag=$tag"
+          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved tag=$tag, version=$cleanVersion, info_version=$version, prerelease=$isPrerelease"
 
       - name: Run xUnit tests
         shell: pwsh
         run: |
           dotnet test tests/VisorTray.Tests/VisorTray.Tests.csproj -c Release --verbosity normal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Publish portable single-file VisorTray.exe
         shell: pwsh
@@ -64,10 +72,16 @@ jobs:
             -c Release `
             -r win-x64 `
             --self-contained true `
+            -p:Version=${{ steps.meta.outputs.version }} `
+            -p:InformationalVersion=${{ steps.meta.outputs.info_version }} `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
             -o publish/win-x64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "publish/win-x64/VisorTray.exe")) {
+            throw "Missing publish/win-x64/VisorTray.exe"
+          }
 
       - name: Build Inno Setup 6 installer (VisorTray-Setup.exe)
         shell: pwsh
@@ -79,7 +93,15 @@ jobs:
           if (-not (Test-Path $iscc)) {
             $iscc = "$env:LocalAppData\Programs\Inno Setup 6\ISCC.exe"
           }
+          if (-not (Test-Path $iscc)) {
+            throw "Inno Setup 6 (ISCC.exe) could not be found."
+          }
+
           & $iscc "/DMyAppVersion=${{ steps.meta.outputs.version }}" "installer\VisorTray.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Test-Path "publish/installer/VisorTray-Setup.exe")) {
+            throw "Missing publish/installer/VisorTray-Setup.exe"
+          }
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -97,10 +119,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           name: VisorTray ${{ steps.meta.outputs.tag }}
-          make_latest: true
+          draft: false
+          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
+          make_latest: ${{ steps.meta.outputs.prerelease != 'true' }}
           generate_release_notes: true
           overwrite_files: true
+          fail_on_unmatched_files: true
           files: |
             publish/win-x64/VisorTray.exe
             publish/installer/VisorTray-Setup.exe

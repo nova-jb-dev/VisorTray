@@ -443,7 +443,7 @@ public partial class VisorWindow : Window
             return _shelfItems.Count == 1 ? "1 file on Shelf" : $"{_shelfItems.Count} files on Shelf";
         }
 
-        return "v0.1.0-beta · Ready";
+        return $"{AppVersionInfo.DisplayTag} · Ready";
     }
 
     private void RegisterHotkeys()

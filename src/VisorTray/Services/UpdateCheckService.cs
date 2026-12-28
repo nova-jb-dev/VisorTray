@@ -25,10 +25,7 @@ internal sealed class UpdateCheckService : IDisposable
 
     public UpdateCheckService()
     {
-        Version? asmVersion = Assembly.GetExecutingAssembly().GetName().Version;
-        CurrentVersion = asmVersion is not null
-            ? $"{asmVersion.Major}.{asmVersion.Minor}.{Math.Max(0, asmVersion.Build)}"
-            : "0.1.0";
+        CurrentVersion = AppVersionInfo.SemVer;
 
         _initialDelayTimer = new DispatcherTimer(DispatcherPriority.Background)
         {

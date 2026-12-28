@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Windows.Threading;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
 using VisorTray.Native;
@@ -15,6 +16,11 @@ internal sealed class VolumeChangedEventArgs(VolumeHudSnapshot snapshot, bool is
 /// Manages Windows Core Audio (WASAPI) default render endpoint metering, event-driven
 /// IAudioEndpointVolumeCallback notifications, master volume/mute, active output device
 /// enumeration, and default output device switching.
+///
+/// All COM interface calls are strictly confined to the owning WPF UI Dispatcher thread,
+/// and IMMNotificationClient / IAudioEndpointVolumeCallback handlers NEVER invoke COM APIs
+/// or acquire locks synchronously inside Core Audio callback threads (preventing MMDevApi
+/// re-entrancy and STA/MTA deadlocks).
 /// </summary>
 internal sealed class CoreAudioService :
     CoreAudioInterop.IMMNotificationClient,
@@ -24,19 +30,23 @@ internal sealed class CoreAudioService :
     private static readonly Guid ExpandedSliderEventContext = new("5C013D5A-91C4-4E53-A1C1-77647D27A101");
     private static readonly Guid PillScrollEventContext = new("5C013D5A-91C4-4E53-A1C1-77647D27A102");
 
-    private readonly object _sync = new();
+    private readonly Dispatcher _dispatcher;
     private CoreAudioInterop.IMMDeviceEnumerator? _enumerator;
     private CoreAudioInterop.IMMDevice? _defaultDevice;
     private CoreAudioInterop.IAudioMeterInformation? _meterInfo;
     private CoreAudioInterop.IAudioEndpointVolume? _endpointVolume;
     private bool _volumeCallbackRegistered;
-    private bool _disposed;
+    private int _rebindScheduled;
+    private int _needsEndpointRebind;
+    private volatile bool _disposed;
 
     public event EventHandler? AudioDevicesChanged;
     public event EventHandler<VolumeChangedEventArgs>? VolumeChanged;
 
-    public CoreAudioService()
+    public CoreAudioService(Dispatcher dispatcher)
     {
+        _dispatcher = dispatcher;
+
         try
         {
             Type? enumeratorType = Type.GetTypeFromCLSID(CoreAudioInterop.ClsidMMDeviceEnumerator);
@@ -56,197 +66,179 @@ internal sealed class CoreAudioService :
 
     public float GetPeakLevel()
     {
-        lock (_sync)
+        if (_disposed || _meterInfo is null)
         {
-            if (_disposed || _meterInfo is null)
-            {
-                return 0f;
-            }
-
-            try
-            {
-                if (_meterInfo.GetPeakValue(out float peak) == 0)
-                {
-                    return Math.Clamp(peak, 0f, 1f);
-                }
-            }
-            catch
-            {
-                // Device may have been invalidated during a switch; ignore until rebind
-            }
-
             return 0f;
         }
+
+        try
+        {
+            if (_meterInfo.GetPeakValue(out float peak) == 0)
+            {
+                return Math.Clamp(peak, 0f, 1f);
+            }
+        }
+        catch
+        {
+            // Device may have been invalidated during a switch; ignore until rebind
+        }
+
+        return 0f;
     }
 
     public VolumeHudSnapshot GetMasterVolume()
     {
-        lock (_sync)
+        if (_disposed || _endpointVolume is null)
         {
-            if (_disposed || _endpointVolume is null)
-            {
-                return new VolumeHudSnapshot(0.5f, false);
-            }
+            return new VolumeHudSnapshot(0.5f, false);
+        }
 
-            try
-            {
-                float level = 0.5f;
-                bool muted = false;
-                _endpointVolume.GetMasterVolumeLevelScalar(out level);
-                _endpointVolume.GetMute(out muted);
-                return new VolumeHudSnapshot(Math.Clamp(level, 0f, 1f), muted);
-            }
-            catch
-            {
-                return new VolumeHudSnapshot(0.5f, false);
-            }
+        try
+        {
+            float level = 0.5f;
+            bool muted = false;
+            _endpointVolume.GetMasterVolumeLevelScalar(out level);
+            _endpointVolume.GetMute(out muted);
+            return new VolumeHudSnapshot(Math.Clamp(level, 0f, 1f), muted);
+        }
+        catch
+        {
+            return new VolumeHudSnapshot(0.5f, false);
         }
     }
 
     public void SetMasterVolume(float scalar, bool fromExpandedSlider = true)
     {
-        lock (_sync)
+        if (_disposed || _endpointVolume is null)
         {
-            if (_disposed || _endpointVolume is null)
-            {
-                return;
-            }
+            return;
+        }
 
-            try
-            {
-                Guid context = fromExpandedSlider ? ExpandedSliderEventContext : PillScrollEventContext;
-                _endpointVolume.SetMasterVolumeLevelScalar(Math.Clamp(scalar, 0f, 1f), ref context);
-            }
-            catch
-            {
-                // Ignore transient COM errors
-            }
+        try
+        {
+            Guid context = fromExpandedSlider ? ExpandedSliderEventContext : PillScrollEventContext;
+            _endpointVolume.SetMasterVolumeLevelScalar(Math.Clamp(scalar, 0f, 1f), ref context);
+        }
+        catch
+        {
+            // Ignore transient COM errors
         }
     }
 
     public VolumeHudSnapshot AdjustMasterVolumeByWheel(int wheelDelta)
     {
-        lock (_sync)
+        if (_disposed || _endpointVolume is null)
         {
-            if (_disposed || _endpointVolume is null)
+            return new VolumeHudSnapshot(0.5f, false);
+        }
+
+        try
+        {
+            float current = 0.5f;
+            bool muted = false;
+            _endpointVolume.GetMasterVolumeLevelScalar(out current);
+            _endpointVolume.GetMute(out muted);
+
+            var (nextLevel, nextMuted) = VolumeStepCalculator.ApplyScrollDelta(current, muted, wheelDelta);
+
+            Guid context = PillScrollEventContext;
+            if (nextMuted != muted)
             {
-                return new VolumeHudSnapshot(0.5f, false);
+                _endpointVolume.SetMute(nextMuted, ref context);
             }
 
-            try
-            {
-                float current = 0.5f;
-                bool muted = false;
-                _endpointVolume.GetMasterVolumeLevelScalar(out current);
-                _endpointVolume.GetMute(out muted);
-
-                var (nextLevel, nextMuted) = VolumeStepCalculator.ApplyScrollDelta(current, muted, wheelDelta);
-
-                Guid context = PillScrollEventContext;
-                if (nextMuted != muted)
-                {
-                    _endpointVolume.SetMute(nextMuted, ref context);
-                }
-
-                _endpointVolume.SetMasterVolumeLevelScalar(nextLevel, ref context);
-                return new VolumeHudSnapshot(nextLevel, nextMuted);
-            }
-            catch
-            {
-                return GetMasterVolume();
-            }
+            _endpointVolume.SetMasterVolumeLevelScalar(nextLevel, ref context);
+            return new VolumeHudSnapshot(nextLevel, nextMuted);
+        }
+        catch
+        {
+            return GetMasterVolume();
         }
     }
 
     public void ToggleMute(bool fromExpandedSlider = true)
     {
-        lock (_sync)
+        if (_disposed || _endpointVolume is null)
         {
-            if (_disposed || _endpointVolume is null)
-            {
-                return;
-            }
+            return;
+        }
 
-            try
+        try
+        {
+            if (_endpointVolume.GetMute(out bool muted) == 0)
             {
-                if (_endpointVolume.GetMute(out bool muted) == 0)
-                {
-                    Guid context = fromExpandedSlider ? ExpandedSliderEventContext : PillScrollEventContext;
-                    _endpointVolume.SetMute(!muted, ref context);
-                }
+                Guid context = fromExpandedSlider ? ExpandedSliderEventContext : PillScrollEventContext;
+                _endpointVolume.SetMute(!muted, ref context);
             }
-            catch
-            {
-                // Ignore transient COM errors
-            }
+        }
+        catch
+        {
+            // Ignore transient COM errors
         }
     }
 
     public IReadOnlyList<AudioOutputDeviceInfo> GetOutputDevices()
     {
-        lock (_sync)
+        var result = new List<AudioOutputDeviceInfo>();
+        if (_disposed || _enumerator is null)
         {
-            var result = new List<AudioOutputDeviceInfo>();
-            if (_disposed || _enumerator is null)
+            return result;
+        }
+
+        string? defaultId = null;
+        if (_defaultDevice is not null)
+        {
+            try { _defaultDevice.GetId(out defaultId); } catch { /* ignore */ }
+        }
+
+        CoreAudioInterop.IMMDeviceCollection? collection = null;
+        try
+        {
+            if (_enumerator.EnumAudioEndpoints(
+                    CoreAudioInterop.EDataFlow.Render,
+                    CoreAudioInterop.DeviceStateActive,
+                    out collection) != 0 || collection is null)
             {
                 return result;
             }
 
-            string? defaultId = null;
-            if (_defaultDevice is not null)
+            collection.GetCount(out uint count);
+            for (uint i = 0; i < count; i++)
             {
-                try { _defaultDevice.GetId(out defaultId); } catch { /* ignore */ }
-            }
-
-            CoreAudioInterop.IMMDeviceCollection? collection = null;
-            try
-            {
-                if (_enumerator.EnumAudioEndpoints(
-                        CoreAudioInterop.EDataFlow.Render,
-                        CoreAudioInterop.DeviceStateActive,
-                        out collection) != 0 || collection is null)
+                CoreAudioInterop.IMMDevice? device = null;
+                try
                 {
-                    return result;
+                    if (collection.Item(i, out device) != 0 || device is null)
+                    {
+                        continue;
+                    }
+
+                    device.GetId(out string id);
+                    string friendlyName = GetDeviceFriendlyName(device) ?? "Audio Output";
+                    bool isDefault = string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
+                    result.Add(new AudioOutputDeviceInfo(id, friendlyName, isDefault));
                 }
-
-                collection.GetCount(out uint count);
-                for (uint i = 0; i < count; i++)
+                finally
                 {
-                    CoreAudioInterop.IMMDevice? device = null;
-                    try
-                    {
-                        if (collection.Item(i, out device) != 0 || device is null)
-                        {
-                            continue;
-                        }
-
-                        device.GetId(out string id);
-                        string friendlyName = GetDeviceFriendlyName(device) ?? "Audio Output";
-                        bool isDefault = string.Equals(id, defaultId, StringComparison.OrdinalIgnoreCase);
-                        result.Add(new AudioOutputDeviceInfo(id, friendlyName, isDefault));
-                    }
-                    finally
-                    {
-                        ReleaseCom(ref device);
-                    }
+                    ReleaseCom(ref device);
                 }
             }
-            catch (Exception ex)
-            {
-                CrashLogger.Log("CoreAudio.Enum", ex);
-            }
-            finally
-            {
-                ReleaseCom(ref collection);
-            }
-
-            return result;
         }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("CoreAudio.Enum", ex);
+        }
+        finally
+        {
+            ReleaseCom(ref collection);
+        }
+
+        return result;
     }
 
     public bool SetDefaultOutputDevice(string deviceId)
     {
-        if (string.IsNullOrWhiteSpace(deviceId))
+        if (_disposed || string.IsNullOrWhiteSpace(deviceId))
         {
             return false;
         }
@@ -296,18 +288,51 @@ internal sealed class CoreAudioService :
         }
     }
 
-    private void RebindDefaultEndpoint()
+    private void ScheduleAsyncRebind(bool rebindEndpoint)
     {
-        lock (_sync)
+        if (_disposed)
         {
+            return;
+        }
+
+        if (rebindEndpoint)
+        {
+            Interlocked.Exchange(ref _needsEndpointRebind, 1);
+        }
+
+        if (Interlocked.Exchange(ref _rebindScheduled, 1) != 0)
+        {
+            return;
+        }
+
+        // Dispatch asynchronously back to the STA UI thread so the Core Audio callback thread
+        // returns immediately without ever blocking or re-entering MMDevApi.
+        _dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            Interlocked.Exchange(ref _rebindScheduled, 0);
             if (_disposed)
             {
                 return;
             }
 
-            ReleaseDefaultEndpointObjects();
-            BindDefaultEndpoint();
+            if (Interlocked.Exchange(ref _needsEndpointRebind, 0) != 0)
+            {
+                RebindDefaultEndpoint();
+            }
+
+            AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+        });
+    }
+
+    private void RebindDefaultEndpoint()
+    {
+        if (_disposed)
+        {
+            return;
         }
+
+        ReleaseDefaultEndpointObjects();
+        BindDefaultEndpoint();
     }
 
     private void BindDefaultEndpoint()
@@ -412,7 +437,7 @@ internal sealed class CoreAudioService :
         }
     }
 
-    // IAudioEndpointVolumeCallback (fired on Windows Core Audio thread on hardware keys, headset wheels, mixer)
+    // IAudioEndpointVolumeCallback (fired on Windows Core Audio MTA thread: zero COM calls, zero locks!)
     public int OnNotify(nint pNotifyData)
     {
         if (_disposed || pNotifyData == nint.Zero)
@@ -425,7 +450,14 @@ internal sealed class CoreAudioService :
             var data = Marshal.PtrToStructure<CoreAudioInterop.AudioVolumeNotificationData>(pNotifyData);
             var snapshot = new VolumeHudSnapshot(Math.Clamp(data.fMasterVolume, 0f, 1f), data.bMuted);
             bool fromExpandedSlider = data.guidEventContext == ExpandedSliderEventContext;
-            VolumeChanged?.Invoke(this, new VolumeChangedEventArgs(snapshot, fromExpandedSlider));
+            var args = new VolumeChangedEventArgs(snapshot, fromExpandedSlider);
+            _dispatcher.BeginInvoke(() =>
+            {
+                if (!_disposed)
+                {
+                    VolumeChanged?.Invoke(this, args);
+                }
+            });
         }
         catch
         {
@@ -435,21 +467,20 @@ internal sealed class CoreAudioService :
         return 0;
     }
 
-    // IMMNotificationClient callbacks (called on MTA audio notification thread)
+    // IMMNotificationClient callbacks (called on MTA audio notification thread: zero COM calls, zero locks!)
     public void OnDeviceStateChanged(string pwstrDeviceId, uint dwNewState)
     {
-        RebindDefaultEndpoint();
-        AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+        ScheduleAsyncRebind(rebindEndpoint: true);
     }
 
     public void OnDeviceAdded(string pwstrDeviceId)
     {
-        AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+        ScheduleAsyncRebind(rebindEndpoint: false);
     }
 
     public void OnDeviceRemoved(string pwstrDeviceId)
     {
-        AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+        ScheduleAsyncRebind(rebindEndpoint: true);
     }
 
     public void OnDefaultDeviceChanged(CoreAudioInterop.EDataFlow flow, CoreAudioInterop.ERole role, string? pwstrDefaultDeviceId)
@@ -457,8 +488,7 @@ internal sealed class CoreAudioService :
         if (flow == CoreAudioInterop.EDataFlow.Render &&
             role is CoreAudioInterop.ERole.Multimedia or CoreAudioInterop.ERole.Console)
         {
-            RebindDefaultEndpoint();
-            AudioDevicesChanged?.Invoke(this, EventArgs.Empty);
+            ScheduleAsyncRebind(rebindEndpoint: true);
         }
     }
 
@@ -468,21 +498,18 @@ internal sealed class CoreAudioService :
 
     public void Dispose()
     {
-        lock (_sync)
+        if (_disposed)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            _disposed = true;
-            if (_enumerator is not null)
-            {
-                try { _enumerator.UnregisterEndpointNotificationCallback(this); } catch { /* ignore */ }
-            }
-
-            ReleaseDefaultEndpointObjects();
-            ReleaseCom(ref _enumerator);
+            return;
         }
+
+        _disposed = true;
+        if (_enumerator is not null)
+        {
+            try { _enumerator.UnregisterEndpointNotificationCallback(this); } catch { /* ignore */ }
+        }
+
+        ReleaseDefaultEndpointObjects();
+        ReleaseCom(ref _enumerator);
     }
 }

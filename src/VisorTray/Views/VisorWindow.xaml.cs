@@ -206,9 +206,9 @@ public partial class VisorWindow : Window
         };
         _fullscreenService.Start(_settings.HideInFullscreen);
 
-        _audioService = new CoreAudioService();
-        _audioService.AudioDevicesChanged += (_, _) => Dispatcher.BeginInvoke(RefreshAudioUi);
-        _audioService.VolumeChanged += (_, args) => Dispatcher.BeginInvoke(() => OnSystemVolumeChanged(args));
+        _audioService = new CoreAudioService(Dispatcher);
+        _audioService.AudioDevicesChanged += (_, _) => RefreshAudioUi();
+        _audioService.VolumeChanged += (_, args) => OnSystemVolumeChanged(args);
         RefreshAudioUi();
 
         if (NativeMethods.TryGetPowerStatus(out var initialPower))
@@ -1676,7 +1676,14 @@ public partial class VisorWindow : Window
             _shelfItems = Array.Empty<ShelfItem>();
         }
 
-        Dispatcher.Invoke(RenderShelfUi);
+        if (Dispatcher.CheckAccess())
+        {
+            RenderShelfUi();
+        }
+        else
+        {
+            await Dispatcher.InvokeAsync(RenderShelfUi);
+        }
     }
 
     private async Task PruneShelfIfConfiguredAsync()
@@ -2094,7 +2101,9 @@ public partial class VisorWindow : Window
     {
         try
         {
-            string query = Dispatcher.Invoke(() => ClipboardSearchBox.Text);
+            string query = Dispatcher.CheckAccess()
+                ? ClipboardSearchBox.Text
+                : await Dispatcher.InvokeAsync(() => ClipboardSearchBox.Text);
             _clipboardEntries = await _clipboardStore.QueryAsync(query, limit: 80);
         }
         catch (Exception ex)
@@ -2103,7 +2112,14 @@ public partial class VisorWindow : Window
             _clipboardEntries = Array.Empty<ClipboardEntry>();
         }
 
-        Dispatcher.Invoke(RenderClipboardUi);
+        if (Dispatcher.CheckAccess())
+        {
+            RenderClipboardUi();
+        }
+        else
+        {
+            await Dispatcher.InvokeAsync(RenderClipboardUi);
+        }
     }
 
     private void RenderClipboardUi()

@@ -45,8 +45,8 @@ public static class VisorLayoutCalculator
 
     public const double FloatingTopMargin = 8.0;
 
-    public const double EdgeStripWidth = 148.0;
-    public const double EdgeStripHeight = 6.0;
+    public const double EdgeStripWidth = 168.0;
+    public const double EdgeStripHeight = 7.0;
 
     public const double CompactWidth = 246.0;
     public const double CompactHeight = 34.0;
@@ -126,6 +126,37 @@ public static class VisorLayoutCalculator
 
         double x = (canvasWidth - pillWidth) / 2.0;
         return new VisorRect(x, topOffset, pillWidth, pillHeight);
+    }
+
+    /// <summary>
+    /// Computes the cursor keep-alive region while hovering/peeking.
+    /// Bridges the top-edge gap (y = 0..FloatingTopMargin) in Floating Capsule + Auto-Hide mode
+    /// and adds a gentle hysteresis cushion so waking from the top screen edge never oscillates.
+    /// </summary>
+    public static VisorRect ComputeHoverKeepAliveRect(
+        VisorFrameState currentFrame,
+        VisorVisualState state,
+        VisorStyle style,
+        double canvasWidth = CanvasWidth)
+    {
+        if (state == VisorVisualState.Hidden)
+        {
+            return new VisorRect(0, 0, 0, 0);
+        }
+
+        const double cushion = 8.0;
+        VisorTargetMetrics target = GetTargetMetrics(state, style);
+
+        double effectiveWidth = Math.Max(currentFrame.Width, target.Width) + (cushion * 2.0);
+        double effectiveBottom = Math.Max(
+            currentFrame.TopOffset + currentFrame.Height,
+            target.TopOffset + target.Height) + cushion;
+
+        double left = Math.Max(0.0, (canvasWidth - effectiveWidth) / 2.0);
+        double clampedWidth = Math.Min(canvasWidth - left, effectiveWidth);
+
+        // Always start at y = 0 so moving from the top edge strip into a floating capsule never drops hover
+        return new VisorRect(left, 0.0, clampedWidth, effectiveBottom);
     }
 
     /// <summary>

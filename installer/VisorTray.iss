@@ -1,6 +1,6 @@
 #define MyAppName "VisorTray"
 #ifndef MyAppVersion
-  #define MyAppVersion "0.1.0"
+  #define MyAppVersion "0.1.1"
 #endif
 #define MyAppPublisher "Brackley Dev"
 #define MyAppURL "https://github.com/nova-jb-dev/VisorTray"

@@ -40,7 +40,7 @@ public partial class VisorWindow : Window
     private readonly VisorStateMachine _stateMachine;
     private readonly VisorSpringEngine _springEngine;
     private readonly SpringDamper _hudFillSpring = new(0.5, new SpringParameters(Stiffness: 420.0, Damping: 32.0, PositionTolerance: 0.002, VelocityTolerance: 0.002));
-    private readonly DispatcherTimer _hoverLeaveTimer;
+    private readonly DispatcherTimer _hoverMonitorTimer;
     private readonly DispatcherTimer _transientPeekTimer;
     private readonly DispatcherTimer _dragLeaveTimer;
     private readonly DispatcherTimer _shelfPruneTimer;
@@ -63,6 +63,7 @@ public partial class VisorWindow : Window
     private Point _dragStartPoint;
     private string[]? _pendingDragPaths;
     private string? _shelfStatusFlash;
+    private DateTimeOffset _lastInsideHoverZoneUtc = DateTimeOffset.MinValue;
     private nint _lastExternalForegroundHwnd;
     private ClipboardMonitorService? _clipboardService;
     private CalendarCoordinatorService? _calendarService;
@@ -110,18 +111,11 @@ public partial class VisorWindow : Window
         Width = VisorLayoutCalculator.CanvasWidth;
         Height = VisorLayoutCalculator.CanvasHeight;
 
-        _hoverLeaveTimer = new DispatcherTimer
+        _hoverMonitorTimer = new DispatcherTimer(DispatcherPriority.Input)
         {
-            Interval = TimeSpan.FromMilliseconds(220)
+            Interval = TimeSpan.FromMilliseconds(55)
         };
-        _hoverLeaveTimer.Tick += (_, _) =>
-        {
-            _hoverLeaveTimer.Stop();
-            if (!PillSurface.IsMouseOver && !_stateMachine.IsPinnedExpanded)
-            {
-                _stateMachine.SetHovered(false);
-            }
-        };
+        _hoverMonitorTimer.Tick += OnHoverMonitorTick;
 
         _transientPeekTimer = new DispatcherTimer
         {
@@ -318,7 +312,7 @@ public partial class VisorWindow : Window
 
     public void TogglePinnedExpanded()
     {
-        _hoverLeaveTimer.Stop();
+        _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
         _stateMachine.TogglePinnedExpanded();
@@ -326,7 +320,7 @@ public partial class VisorWindow : Window
 
     public void ToggleManualVisibility()
     {
-        _hoverLeaveTimer.Stop();
+        _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
         _stateMachine.SetManuallyHidden(!_stateMachine.IsManuallyHidden);
@@ -334,7 +328,7 @@ public partial class VisorWindow : Window
 
     public void Collapse()
     {
-        _hoverLeaveTimer.Stop();
+        _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
         OutputDeviceOverlay.Visibility = Visibility.Collapsed;
@@ -382,7 +376,7 @@ public partial class VisorWindow : Window
     public void OpenClipboardTab()
     {
         CaptureExternalForegroundWindow();
-        _hoverLeaveTimer.Stop();
+        _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
         SelectTab(2);
@@ -1331,27 +1325,73 @@ public partial class VisorWindow : Window
 
     private void PillSurface_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        _hoverLeaveTimer.Stop();
         if (!_stateMachine.IsPinnedExpanded)
         {
+            _lastInsideHoverZoneUtc = DateTimeOffset.UtcNow;
             _stateMachine.SetHovered(true);
+            if (!_hoverMonitorTimer.IsEnabled)
+            {
+                _hoverMonitorTimer.Start();
+            }
         }
     }
 
     private void PillSurface_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (!_stateMachine.IsPinnedExpanded)
+        if (!_stateMachine.IsPinnedExpanded &&
+            _stateMachine.CurrentState == VisorVisualState.Peek &&
+            !_hoverMonitorTimer.IsEnabled)
         {
-            _hoverLeaveTimer.Stop();
-            _hoverLeaveTimer.Start();
+            _hoverMonitorTimer.Start();
         }
+    }
+
+    private void OnHoverMonitorTick(object? sender, EventArgs e)
+    {
+        if (_stateMachine.IsPinnedExpanded || _stateMachine.CurrentState != VisorVisualState.Peek)
+        {
+            _hoverMonitorTimer.Stop();
+            return;
+        }
+
+        if (IsCursorInsideHoverKeepAliveZone())
+        {
+            _lastInsideHoverZoneUtc = DateTimeOffset.UtcNow;
+            return;
+        }
+
+        if ((DateTimeOffset.UtcNow - _lastInsideHoverZoneUtc).TotalMilliseconds >= 260)
+        {
+            _hoverMonitorTimer.Stop();
+            _stateMachine.SetHovered(false);
+        }
+    }
+
+    private bool IsCursorInsideHoverKeepAliveZone()
+    {
+        if (_hwnd == 0 ||
+            !NativeMethods.GetCursorPos(out var cursorPx) ||
+            !NativeMethods.GetWindowRect(_hwnd, out var winRect))
+        {
+            return false;
+        }
+
+        double dipX = (cursorPx.X - winRect.Left) / _dpiScaleX;
+        double dipY = (cursorPx.Y - winRect.Top) / _dpiScaleY;
+
+        VisorRect keepAlive = VisorLayoutCalculator.ComputeHoverKeepAliveRect(
+            _currentFrame,
+            _stateMachine.CurrentState,
+            _settings.Style);
+
+        return keepAlive.Contains(dipX, dipY);
     }
 
     private void PillSurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (!_stateMachine.IsPinnedExpanded)
         {
-            _hoverLeaveTimer.Stop();
+            _hoverMonitorTimer.Stop();
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
             _stateMachine.PinExpanded();
@@ -1504,7 +1544,7 @@ public partial class VisorWindow : Window
         }
 
         _dragLeaveTimer.Stop();
-        _hoverLeaveTimer.Stop();
+        _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _activeHudKind = VisorHudKind.None;
 
@@ -2755,7 +2795,7 @@ public partial class VisorWindow : Window
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         StopAnimationLoop();
-        _hoverLeaveTimer.Stop();
+        _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _dragLeaveTimer.Stop();
         _shelfPruneTimer.Stop();

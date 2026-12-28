@@ -55,6 +55,31 @@ public sealed class VisorLayoutCalculatorTests
     }
 
     [Fact]
+    public void HoverKeepAliveRect_BridgesTopEdgeGapInFloatingCapsuleAutoHide()
+    {
+        var peekMetrics = VisorLayoutCalculator.GetTargetMetrics(VisorVisualState.Peek, VisorStyle.FloatingCapsule);
+        var frame = new VisorFrameState(
+            peekMetrics.Width,
+            peekMetrics.Height,
+            peekMetrics.TopOffset,
+            peekMetrics.CornerRadiusTop,
+            peekMetrics.CornerRadiusBottom,
+            peekMetrics.Opacity,
+            peekMetrics.ExpandedContentOpacity,
+            VisorLayoutCalculator.ComputeInteractiveRect(peekMetrics.Width, peekMetrics.Height, peekMetrics.TopOffset, peekMetrics.Opacity));
+
+        var keepAlive = VisorLayoutCalculator.ComputeHoverKeepAliveRect(frame, VisorVisualState.Peek, VisorStyle.FloatingCapsule);
+
+        // Cursor resting at top edge (y = 2) above the 8px floating gap MUST stay inside keep-alive zone (no flicker!)
+        Assert.True(keepAlive.Contains(VisorLayoutCalculator.CanvasWidth / 2.0, 2.0));
+        // Cursor moving down into the floating pill stays inside keep-alive zone
+        Assert.True(keepAlive.Contains(VisorLayoutCalculator.CanvasWidth / 2.0, 24.0));
+        // Cursor far to the side (on browser tabs) or below the pill exits cleanly
+        Assert.False(keepAlive.Contains(20.0, 12.0));
+        Assert.False(keepAlive.Contains(VisorLayoutCalculator.CanvasWidth / 2.0, 90.0));
+    }
+
+    [Fact]
     public void ComputeCanvasLeftDip_CentersCanvasOnPrimaryMonitor()
     {
         double left = VisorLayoutCalculator.ComputeCanvasLeftDip(0.0, 1920.0, 640.0);

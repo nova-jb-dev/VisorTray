@@ -79,20 +79,39 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                        <!-- Left visual: status dot(s) (switches green for cam / orange for mic) or album artwork thumbnail -->
+                        <!-- Left visual: status dot(s) (green ring when update available; green/orange when cam/mic active) or album art -->
                         <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
                             <StackPanel x:Name="AccentDotsPanel"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
-                                <Ellipse x:Name="AccentDot"
-                                         Width="8"
-                                         Height="8"
-                                         VerticalAlignment="Center"
-                                         Fill="{StaticResource VisorAccentBrush}" />
+                                <Grid x:Name="PrimaryDotHost"
+                                      Width="14"
+                                      Height="14"
+                                      VerticalAlignment="Center">
+                                    <Ellipse x:Name="UpdateRingPulse"
+                                             Width="14"
+                                             Height="14"
+                                             Stroke="#FF22C55E"
+                                             StrokeThickness="1.8"
+                                             Fill="Transparent"
+                                             RenderTransformOrigin="0.5,0.5"
+                                             Visibility="Collapsed"
+                                             IsHitTestVisible="False">
+                                        <Ellipse.RenderTransform>
+                                            <ScaleTransform x:Name="UpdateRingScale" ScaleX="1" ScaleY="1" />
+                                        </Ellipse.RenderTransform>
+                                    </Ellipse>
+                                    <Ellipse x:Name="AccentDot"
+                                             Width="8"
+                                             Height="8"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             Fill="{StaticResource VisorAccentBrush}" />
+                                </Grid>
                                 <Ellipse x:Name="SecondaryAccentDot"
                                          Width="8"
                                          Height="8"
-                                         Margin="4,0,0,0"
+                                         Margin="2,0,0,0"
                                          VerticalAlignment="Center"
                                          Fill="#FFF97316"
                                          Visibility="Collapsed" />

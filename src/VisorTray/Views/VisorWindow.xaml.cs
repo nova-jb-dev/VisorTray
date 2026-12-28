@@ -22,6 +22,7 @@ using VisorTray.Core.Privacy;
 using VisorTray.Core.Settings;
 using VisorTray.Core.Shelf;
 using VisorTray.Core.Timers;
+using VisorTray.Core.Updates;
 using VisorTray.Core.Visor;
 using VisorTray.Native;
 using VisorTray.Services;
@@ -63,6 +64,8 @@ public partial class VisorWindow : Window
     private readonly WindowsAppIndexerService _appIndexer = new();
     private readonly VisorTimerManager _timerManager = new();
     private VisorTimerSnapshot? _completedTimerPeek;
+    private UpdateAvailability? _availableUpdate;
+    private bool _isUpdateRingAnimating;
     private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _clipboardThumbCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _omnisearchIconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -407,6 +410,12 @@ public partial class VisorWindow : Window
 
         _stateMachine.SetIdleMode(_settings.IdleMode);
         UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+    }
+
+    public void SetUpdateAvailable(UpdateAvailability? update)
+    {
+        _availableUpdate = update;
         UpdateChromeForState(_stateMachine.CurrentState);
     }
 
@@ -1180,6 +1189,7 @@ public partial class VisorWindow : Window
 
         UpdatePrivacyIndicatorUi(state, showingHud, hasMedia && active is not null && !isExpanded);
         UpdateTimerChromeUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+        UpdateAvailableRingUi(state, showingHud, hasMedia && active is not null && !isExpanded);
 
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
@@ -1424,6 +1434,83 @@ public partial class VisorWindow : Window
             ? $"{_privacyActivity.CompactTooltip} · Click to switch microphone"
             : _privacyActivity.CompactTooltip;
         PrivacyIndicatorBadge.Visibility = Visibility.Visible;
+    }
+
+    private void UpdateAvailableRingUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
+    {
+        bool privacyActive = _settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive;
+        bool showRing = _availableUpdate is not null &&
+                        !privacyActive &&
+                        !showingHud &&
+                        !showingCompactMedia &&
+                        state is VisorVisualState.Compact or VisorVisualState.Peek or VisorVisualState.Expanded;
+
+        if (!showRing)
+        {
+            StopUpdateRingAnimation();
+            UpdateRingPulse.Visibility = Visibility.Collapsed;
+            PrimaryDotHost.ToolTip = null;
+            return;
+        }
+
+        UpdateRingPulse.Visibility = Visibility.Visible;
+        PrimaryDotHost.ToolTip = $"VisorTray {_availableUpdate!.LatestTag} available · Click system tray to download";
+
+        if (_settings.ReduceMotion)
+        {
+            StopUpdateRingAnimation();
+            UpdateRingPulse.Opacity = 0.92;
+            UpdateRingScale.ScaleX = 1.0;
+            UpdateRingScale.ScaleY = 1.0;
+            return;
+        }
+
+        StartUpdateRingAnimation();
+    }
+
+    private void StartUpdateRingAnimation()
+    {
+        if (_isUpdateRingAnimating)
+        {
+            return;
+        }
+
+        _isUpdateRingAnimating = true;
+        var duration = new Duration(TimeSpan.FromMilliseconds(1400));
+        var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
+
+        var opacityAnim = new DoubleAnimation(0.38, 1.0, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = ease
+        };
+        var scaleAnim = new DoubleAnimation(0.94, 1.12, duration)
+        {
+            AutoReverse = true,
+            RepeatBehavior = RepeatBehavior.Forever,
+            EasingFunction = ease
+        };
+
+        UpdateRingPulse.BeginAnimation(OpacityProperty, opacityAnim);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+    }
+
+    private void StopUpdateRingAnimation()
+    {
+        if (!_isUpdateRingAnimating)
+        {
+            return;
+        }
+
+        _isUpdateRingAnimating = false;
+        UpdateRingPulse.BeginAnimation(OpacityProperty, null);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        UpdateRingScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        UpdateRingPulse.Opacity = 1.0;
+        UpdateRingScale.ScaleX = 1.0;
+        UpdateRingScale.ScaleY = 1.0;
     }
 
     private void RefreshInputActiveHighlight()
@@ -4348,6 +4435,7 @@ public partial class VisorWindow : Window
     private void OnWindowClosed(object? sender, EventArgs e)
     {
         StopAnimationLoop();
+        StopUpdateRingAnimation();
         _hoverMonitorTimer.Stop();
         _transientPeekTimer.Stop();
         _dragLeaveTimer.Stop();

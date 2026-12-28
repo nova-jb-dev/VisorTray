@@ -18,6 +18,10 @@ internal sealed class UpdateCheckService : IDisposable
     private readonly DispatcherTimer _initialDelayTimer;
     private bool _enabled = true;
     private bool _disposed;
+    private int _checkInFlight;
+    private DateTimeOffset _lastCheckAttemptUtc = DateTimeOffset.MinValue;
+
+    public static readonly TimeSpan DefaultTrayRecheckInterval = TimeSpan.FromMinutes(15);
 
     public string CurrentVersion { get; }
     public UpdateAvailability? AvailableUpdate { get; private set; }
@@ -71,12 +75,35 @@ internal sealed class UpdateCheckService : IDisposable
         }
     }
 
+    public Task CheckIfStaleAsync(TimeSpan? minInterval = null)
+    {
+        if (_disposed || !_enabled)
+        {
+            return Task.CompletedTask;
+        }
+
+        TimeSpan threshold = minInterval ?? DefaultTrayRecheckInterval;
+        if ((DateTimeOffset.UtcNow - _lastCheckAttemptUtc) < threshold)
+        {
+            return Task.CompletedTask;
+        }
+
+        return CheckNowAsync();
+    }
+
     public async Task CheckNowAsync()
     {
         if (_disposed || !_enabled)
         {
             return;
         }
+
+        if (Interlocked.Exchange(ref _checkInFlight, 1) != 0)
+        {
+            return;
+        }
+
+        _lastCheckAttemptUtc = DateTimeOffset.UtcNow;
 
         try
         {
@@ -100,12 +127,16 @@ internal sealed class UpdateCheckService : IDisposable
         {
             // Never interrupt user if offline or GitHub is unreachable
         }
+        finally
+        {
+            Interlocked.Exchange(ref _checkInFlight, 0);
+        }
     }
 
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("VisorTray", "0.1.0"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("VisorTray", AppVersionInfo.SemVer));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }

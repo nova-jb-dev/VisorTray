@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>VisorTray.Core</AssemblyName>
     <RootNamespace>VisorTray.Core</RootNamespace>
-    <Version>0.1.1</Version>
+    <Version>0.2.0</Version>
     <Authors>Brackley Dev</Authors>
     <Company>Brackley Dev</Company>
     <Copyright>Copyright (c) 2026 Brackley Dev</Copyright>

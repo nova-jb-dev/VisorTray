@@ -33,6 +33,7 @@ public partial class UserGuideControl : UserControl
         [
             TocQuickStart,
             TocUsingVisor,
+            TocOmnisearch,
             TocNowPlaying,
             TocVolumeHud,
             TocFileShelf,
@@ -47,6 +48,7 @@ public partial class UserGuideControl : UserControl
         [
             SecQuickStart,
             SecUsingVisor,
+            SecOmnisearch,
             SecNowPlaying,
             SecVolumeHud,
             SecFileShelf,

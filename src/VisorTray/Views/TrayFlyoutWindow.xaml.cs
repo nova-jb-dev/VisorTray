@@ -134,6 +134,18 @@ public partial class TrayFlyoutWindow : Window
         Top = Math.Max(workArea.Top + 6, targetTop);
     }
 
+    public void RefreshUpdateBanner()
+    {
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        RefreshState();
+        UpdateLayout();
+        PositionAboveTray();
+    }
+
     private void RefreshState()
     {
         var s = _getSettings();

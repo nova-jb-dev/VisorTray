@@ -60,7 +60,12 @@ public partial class App : Application
         };
 
         _updateService = new UpdateCheckService();
-        _updateService.UpdateStatusChanged += (_, update) => Dispatcher.BeginInvoke(() => UpdateTrayTooltip(update));
+        _updateService.UpdateStatusChanged += (_, update) => Dispatcher.BeginInvoke(() =>
+        {
+            UpdateTrayTooltip(update);
+            _visorWindow?.SetUpdateAvailable(update);
+            _trayFlyout?.RefreshUpdateBanner();
+        });
         _updateService.Configure(_settings.CheckForUpdates);
 
         SetupTrayIcon();
@@ -156,6 +161,7 @@ public partial class App : Application
         }
 
         _trayFlyout.ShowNearTray();
+        _ = _updateService?.CheckIfStaleAsync();
     }
 
     private void OpenSettingsWindow(bool openUserGuide = false)

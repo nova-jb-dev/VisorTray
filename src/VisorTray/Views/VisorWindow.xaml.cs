@@ -21,6 +21,7 @@ using VisorTray.Core.Physics;
 using VisorTray.Core.Privacy;
 using VisorTray.Core.Settings;
 using VisorTray.Core.Shelf;
+using VisorTray.Core.Timers;
 using VisorTray.Core.Visor;
 using VisorTray.Native;
 using VisorTray.Services;
@@ -50,6 +51,7 @@ public partial class VisorWindow : Window
     private readonly DispatcherTimer _shelfPruneTimer;
     private readonly DispatcherTimer _waveformTimer;
     private readonly DispatcherTimer _timelineTimer;
+    private readonly DispatcherTimer _visorTimerTick;
     private readonly Stopwatch _frameClock = new();
     private readonly Stopwatch _waveformClock = new();
     private readonly TrackChangeDetector _trackChangeDetector = new();
@@ -59,6 +61,8 @@ public partial class VisorWindow : Window
     private readonly SqliteClipboardHistoryStore _clipboardStore = new();
     private readonly OmnisearchEngine _omnisearchEngine = new();
     private readonly WindowsAppIndexerService _appIndexer = new();
+    private readonly VisorTimerManager _timerManager = new();
+    private VisorTimerSnapshot? _completedTimerPeek;
     private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _clipboardThumbCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _omnisearchIconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -157,8 +161,8 @@ public partial class VisorWindow : Window
         };
         _transientPeekTimer.Tick += (_, _) =>
         {
-            // Keep Download Peek alive while the user is hovering over its action buttons
-            if (_activeHudKind == VisorHudKind.DownloadPeek && PillSurface.IsMouseOver)
+            // Keep interactive Download / Timer Complete peeks alive while hovered
+            if ((_activeHudKind is VisorHudKind.DownloadPeek or VisorHudKind.TimerComplete) && PillSurface.IsMouseOver)
             {
                 _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(1200);
                 return;
@@ -168,6 +172,7 @@ public partial class VisorWindow : Window
             _activeHudKind = VisorHudKind.None;
             _activeHudActionUrl = null;
             _activeDownloadPeek = null;
+            _completedTimerPeek = null;
             _stateMachine.SetTransientPeek(false);
             UpdateTargetAndAnimate();
             UpdateChromeForState(_stateMachine.CurrentState);
@@ -201,6 +206,12 @@ public partial class VisorWindow : Window
             Interval = TimeSpan.FromMilliseconds(500)
         };
         _timelineTimer.Tick += (_, _) => UpdateTimelineUi();
+
+        _visorTimerTick = new DispatcherTimer(DispatcherPriority.Normal)
+        {
+            Interval = TimeSpan.FromMilliseconds(500)
+        };
+        _visorTimerTick.Tick += OnVisorTimerTick;
 
         _stateMachine.StateChanged += OnVisorStateChanged;
 
@@ -583,6 +594,15 @@ public partial class VisorWindow : Window
         if (activeMedia is not null && activeMedia.IsPlaying)
         {
             return $"Playing · {activeMedia.AppDisplayName}";
+        }
+
+        VisorTimerSnapshot? primaryTimer = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primaryTimer is not null)
+        {
+            string tStr = VisorTimerManager.FormatCountdown(primaryTimer.Remaining);
+            return primaryTimer.IsDefaultLabel
+                ? $"Timer · {tStr}"
+                : $"{primaryTimer.Label} · {tStr}";
         }
 
         string? meeting = _settings.EnableCalendar ? _calendarService?.Summary.CompactBadgeText : null;
@@ -1005,6 +1025,10 @@ public partial class VisorWindow : Window
         bool isExpanded = state == VisorVisualState.Expanded;
         bool showingHud = _activeHudKind != VisorHudKind.None && !isExpanded && state != VisorVisualState.Hidden;
         bool showingDownloadPeek = showingHud && _activeHudKind == VisorHudKind.DownloadPeek;
+        bool showingTimerCompletePeek = showingHud && _activeHudKind == VisorHudKind.TimerComplete;
+
+        // Keep magnifier hidden in all dormant/non-expanded states and whenever Omnisearch is disabled
+        OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
 
         if ((isExpanded || showingHud || state == VisorVisualState.Hidden) && _isMediaExiting)
         {
@@ -1015,7 +1039,7 @@ public partial class VisorWindow : Window
         BitmapImage? displayArtwork = liveActive is not null ? _cachedArtworkImage : _exitingMediaArtwork;
         bool hasMedia = active is not null;
 
-        HeaderRow.Height = showingDownloadPeek
+        HeaderRow.Height = (showingDownloadPeek || showingTimerCompletePeek)
             ? VisorLayoutCalculator.DownloadPeekHeight
             : (isPeek ? 48 : 34);
 
@@ -1023,12 +1047,21 @@ public partial class VisorWindow : Window
         {
             NormalHeaderLayer.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Visible;
+        }
+        else if (showingTimerCompletePeek)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Visible;
         }
         else if (showingHud)
         {
             NormalHeaderLayer.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Visible;
             ApplyHudBarFill();
         }
@@ -1037,6 +1070,7 @@ public partial class VisorWindow : Window
             NormalHeaderLayer.Visibility = Visibility.Visible;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
 
             Brush accent = ParseBrush(active.AccentHex, "#38BDF8");
@@ -1073,6 +1107,7 @@ public partial class VisorWindow : Window
             NormalHeaderLayer.Visibility = Visibility.Visible;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
             AccentDotsPanel.Visibility = Visibility.Visible;
             AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
@@ -1144,6 +1179,7 @@ public partial class VisorWindow : Window
         }
 
         UpdatePrivacyIndicatorUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+        UpdateTimerChromeUi(state, showingHud, hasMedia && active is not null && !isExpanded);
 
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
@@ -2138,8 +2174,8 @@ public partial class VisorWindow : Window
 
     private void PillSurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        // Keep Download Peek interactive without accidentally expanding the visor on stray clicks
-        if (_activeHudKind == VisorHudKind.DownloadPeek)
+        // Keep interactive Download / Timer Complete peeks from accidentally expanding the visor on stray clicks
+        if (_activeHudKind is VisorHudKind.DownloadPeek or VisorHudKind.TimerComplete)
         {
             e.Handled = true;
             return;
@@ -3547,6 +3583,7 @@ public partial class VisorWindow : Window
         ModuleTabBarBorder.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         ModuleTabContentGrid.Visibility = active ? Visibility.Collapsed : Visibility.Visible;
         OmnisearchOverlayPanel.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+        ActiveTimerBanner.Visibility = !active && _timerManager.HasAnyTimers ? Visibility.Visible : Visibility.Collapsed;
 
         if (changed)
         {
@@ -3683,7 +3720,8 @@ public partial class VisorWindow : Window
             SearchEngine: _settings.SearchEngine,
             Apps: _appIndexer.CachedApps,
             ClipboardEntries: _clipboardEntries,
-            PrivacyMode: _settings.PrivacyMode);
+            PrivacyMode: _settings.PrivacyMode,
+            ActiveTimers: _timerManager.GetSnapshots(DateTimeOffset.UtcNow));
 
         _omnisearchResults = _omnisearchEngine.Search(ctx, maxResults: 8);
         if (_omnisearchSelectedIndex >= _omnisearchResults.Count)
@@ -3955,6 +3993,242 @@ public partial class VisorWindow : Window
             case OmnisearchActionType.RunSystemCommand:
                 ExecuteOmnisearchSystemCommand(result.Payload);
                 return;
+
+            case OmnisearchActionType.StartTimer:
+                StartTimerFromOmnisearchPayload(result.Payload);
+                Collapse();
+                return;
+
+            case OmnisearchActionType.ToggleTimerPause:
+                _timerManager.TogglePause(result.Payload, DateTimeOffset.UtcNow);
+                SyncVisorTimerLoop();
+                UpdateChromeForState(_stateMachine.CurrentState);
+                RefreshOmnisearchResults();
+                return;
+
+            case OmnisearchActionType.CancelTimer:
+                _timerManager.Cancel(result.Payload);
+                SyncVisorTimerLoop();
+                UpdateChromeForState(_stateMachine.CurrentState);
+                RefreshOmnisearchResults();
+                return;
+
+            case OmnisearchActionType.CancelAllTimers:
+                _timerManager.CancelAll();
+                SyncVisorTimerLoop();
+                UpdateChromeForState(_stateMachine.CurrentState);
+                Collapse();
+                return;
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Stage 8D: Live Visor Timers & Countdowns
+    // -------------------------------------------------------------------------
+
+    private void StartTimerFromOmnisearchPayload(string payload)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return;
+        }
+
+        string[] parts = payload.Split('|', 2);
+        if (!long.TryParse(parts[0], out long seconds) || seconds <= 0)
+        {
+            return;
+        }
+
+        string label = parts.Length > 1 ? parts[1] : "Timer";
+        _timerManager.StartTimer(TimeSpan.FromSeconds(seconds), label, DateTimeOffset.UtcNow);
+        SyncVisorTimerLoop();
+        UpdateChromeForState(_stateMachine.CurrentState);
+    }
+
+    private void SyncVisorTimerLoop()
+    {
+        if (_timerManager.HasRunningTimers)
+        {
+            if (!_visorTimerTick.IsEnabled)
+            {
+                _visorTimerTick.Start();
+            }
+        }
+        else if (_visorTimerTick.IsEnabled)
+        {
+            _visorTimerTick.Stop();
+        }
+    }
+
+    private void OnVisorTimerTick(object? sender, EventArgs e)
+    {
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        IReadOnlyList<VisorTimerSnapshot> completed = _timerManager.Tick(nowUtc);
+        SyncVisorTimerLoop();
+
+        if (completed.Count > 0)
+        {
+            ShowTimerCompletePeek(completed[0]);
+            return;
+        }
+
+        UpdateTimerChromeUi(
+            _stateMachine.CurrentState,
+            _activeHudKind != VisorHudKind.None && !_stateMachine.IsPinnedExpanded && _stateMachine.CurrentState != VisorVisualState.Hidden,
+            _settings.EnableNowPlaying && (_mediaService?.ActiveSession is not null) && !_stateMachine.IsPinnedExpanded);
+    }
+
+    private void UpdateTimerChromeUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
+    {
+        DateTimeOffset nowUtc = DateTimeOffset.UtcNow;
+        IReadOnlyList<VisorTimerSnapshot> allTimers = _timerManager.GetSnapshots(nowUtc);
+        VisorTimerSnapshot? primary = allTimers.Count > 0 ? allTimers[0] : null;
+
+        // 1. Expanded Active Timer Banner
+        if (primary is not null && state == VisorVisualState.Expanded && !_isOmnisearchMode)
+        {
+            ActiveTimerCountdownText.Text = VisorTimerManager.FormatCountdown(primary.Remaining);
+            ActiveTimerLabelText.Text = allTimers.Count > 1
+                ? $"{primary.Label} (+{allTimers.Count - 1})"
+                : primary.Label;
+            ActiveTimerPauseButton.Content = primary.IsPaused ? "▶" : "⏸";
+            ActiveTimerBanner.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ActiveTimerBanner.Visibility = Visibility.Collapsed;
+        }
+
+        // 2. Compact / Peek Pill Countdown Chip
+        bool showPillChip = primary is not null &&
+                            !showingHud &&
+                            state is VisorVisualState.Compact or VisorVisualState.Peek;
+
+        if (!showPillChip || primary is null)
+        {
+            TimerPillChip.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        string countdown = VisorTimerManager.FormatCountdown(primary.Remaining);
+        bool urgent = !primary.IsPaused && primary.Remaining <= TimeSpan.FromSeconds(60);
+
+        TimerPillChipText.Text = primary.IsPaused ? $"⏸ {countdown}" : $"⏱ {countdown}";
+        TimerPillChip.Background = urgent
+            ? ParseSoftBrush("#F59E0B", 0x28)
+            : ParseSoftBrush("#38BDF8", 0x24);
+        TimerPillChip.BorderBrush = urgent
+            ? ParseSoftBrush("#F59E0B", 0x58)
+            : ParseSoftBrush("#38BDF8", 0x48);
+        TimerPillChipText.Foreground = urgent
+            ? ParseBrush("#FBBF24", "#FBBF24")
+            : (Brush)FindResource("VisorAccentBrush");
+        TimerPillChip.Margin = showingCompactMedia ? new Thickness(0, 0, 6, 0) : new Thickness(0);
+        TimerPillChip.ToolTip = primary.IsPaused
+            ? $"{primary.Label} paused ({countdown} left)"
+            : $"{primary.Label} · {countdown} remaining";
+        TimerPillChip.Visibility = Visibility.Visible;
+
+        // When idle without media or active privacy indicator, show the timer's label cleanly in the pill
+        if (!showingCompactMedia &&
+            !(_settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive))
+        {
+            StatusBadge.Visibility = Visibility.Collapsed;
+            if (state == VisorVisualState.Compact && !primary.IsDefaultLabel)
+            {
+                HeaderPrimaryText.Text = primary.Label;
+            }
+        }
+    }
+
+    private void ShowTimerCompletePeek(VisorTimerSnapshot completed)
+    {
+        _completedTimerPeek = completed;
+
+        // Play subtle native Windows chime unless system audio is muted
+        bool isMuted = _audioService?.GetMasterVolume().IsMuted ?? false;
+        if (!isMuted)
+        {
+            try { System.Media.SystemSounds.Asterisk.Play(); } catch { /* ignore */ }
+        }
+
+        if (_stateMachine.CurrentState == VisorVisualState.Hidden)
+        {
+            UpdateChromeForState(_stateMachine.CurrentState);
+            return;
+        }
+
+        if (_stateMachine.IsPinnedExpanded)
+        {
+            Collapse();
+        }
+
+        _activeHudKind = VisorHudKind.TimerComplete;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+
+        TimerCompleteTitleText.Text = completed.IsDefaultLabel
+            ? "Timer complete"
+            : $"{completed.Label} complete";
+        TimerCompleteSubtitleText.Text = $"{VisorTimerManager.FormatDurationShort(completed.OriginalDuration)} countdown finished";
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(10000);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private void TimerAddFiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        string label = _completedTimerPeek?.Label ?? "Timer";
+        _completedTimerPeek = null;
+        _timerManager.StartTimer(TimeSpan.FromMinutes(5), label, DateTimeOffset.UtcNow);
+        SyncVisorTimerLoop();
+        DismissActiveHudPeek();
+    }
+
+    private void TimerDismissButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        _completedTimerPeek = null;
+        DismissActiveHudPeek();
+    }
+
+    private void ActiveTimerPauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is not null)
+        {
+            _timerManager.TogglePause(primary.Id, DateTimeOffset.UtcNow);
+            SyncVisorTimerLoop();
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void ActiveTimerPlusFiveButton_Click(object sender, RoutedEventArgs e)
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is not null)
+        {
+            _timerManager.AddTime(primary.Id, TimeSpan.FromMinutes(5), DateTimeOffset.UtcNow);
+            SyncVisorTimerLoop();
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+    }
+
+    private void ActiveTimerCancelButton_Click(object sender, RoutedEventArgs e)
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is not null)
+        {
+            _timerManager.Cancel(primary.Id);
+            SyncVisorTimerLoop();
+            UpdateChromeForState(_stateMachine.CurrentState);
         }
     }
 
@@ -4080,6 +4354,7 @@ public partial class VisorWindow : Window
         _shelfPruneTimer.Stop();
         _waveformTimer.Stop();
         _timelineTimer.Stop();
+        _visorTimerTick.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
         _clipboardService?.Dispose();

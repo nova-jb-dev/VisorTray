@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using VisorTray.Core.Abstractions;
 using VisorTray.Core.Settings;
+using VisorTray.Core.Timers;
 
 namespace VisorTray.Core.Omnisearch;
 
@@ -16,6 +17,7 @@ public sealed partial class OmnisearchEngine
     {
         _providers = providers?.ToList() ??
         [
+            new TimerOmnisearchProvider(),
             new CalculatorOmnisearchProvider(),
             new WebSearchOmnisearchProvider(),
             new ClipboardOmnisearchProvider(),
@@ -77,6 +79,8 @@ public sealed partial class OmnisearchEngine
         string engineName = GetSearchEngineName(engine);
         return
         [
+            new("hint:timer", OmnisearchResultKind.Timer, OmnisearchActionType.FillQueryPrefix,
+                "timer 10m [label]", "Start a live countdown pill in the visor (e.g. timer 25m focus)", "TIMER", "⏱", "timer ", 105),
             new("hint:search", OmnisearchResultKind.WebSearch, OmnisearchActionType.FillQueryPrefix,
                 "search <prompt>", $"Search {engineName} in your default browser (or g <prompt>)", "WEB", "🌐", "search ", 100),
             new("hint:calc", OmnisearchResultKind.Calculator, OmnisearchActionType.FillQueryPrefix,
@@ -86,10 +90,152 @@ public sealed partial class OmnisearchEngine
             new("cmd:mute", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
                 "Toggle System Mute", "Mute or unmute system audio immediately", "CMD", "🔇", "mute", 85),
             new("cmd:settings", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
-                "VisorTray Settings", "Configure shortcuts, modules, and search engine", "CMD", "⚙", "settings", 80),
-            new("cmd:lock", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
-                "Lock PC", "Lock your Windows session immediately", "CMD", "🔒", "lock", 75)
+                "VisorTray Settings", "Configure shortcuts, modules, and search engine", "CMD", "⚙", "settings", 80)
         ];
+    }
+
+    public sealed class TimerOmnisearchProvider : IOmnisearchProvider
+    {
+        public IEnumerable<OmnisearchResult> Query(OmnisearchContext context)
+        {
+            string raw = context.RawQuery.Trim();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                yield break;
+            }
+
+            IReadOnlyList<VisorTimerSnapshot> activeTimers = context.ActiveTimers ?? Array.Empty<VisorTimerSnapshot>();
+
+            // 1. Stop / cancel timer commands
+            if (string.Equals(raw, "stop timer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "cancel timer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "clear timers", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "stop timers", StringComparison.OrdinalIgnoreCase))
+            {
+                if (activeTimers.Count > 0)
+                {
+                    yield return new OmnisearchResult(
+                        Id: "timer:cancel-all",
+                        Kind: OmnisearchResultKind.Timer,
+                        ActionType: OmnisearchActionType.CancelAllTimers,
+                        Title: activeTimers.Count == 1
+                            ? $"Stop Timer ({activeTimers[0].Label} · {VisorTimerManager.FormatCountdown(activeTimers[0].Remaining)})"
+                            : $"Stop All Timers ({activeTimers.Count} active)",
+                        Subtitle: "Clears active visor countdown immediately",
+                        BadgeText: "TIMER",
+                        Glyph: "⏹",
+                        Payload: "all",
+                        Score: 1180);
+                }
+
+                yield break;
+            }
+
+            // 2. Pause / resume primary timer
+            if (string.Equals(raw, "pause timer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "resume timer", StringComparison.OrdinalIgnoreCase))
+            {
+                if (activeTimers.Count > 0)
+                {
+                    VisorTimerSnapshot primary = activeTimers[0];
+                    yield return new OmnisearchResult(
+                        Id: $"timer:toggle:{primary.Id}",
+                        Kind: OmnisearchResultKind.Timer,
+                        ActionType: OmnisearchActionType.ToggleTimerPause,
+                        Title: primary.IsPaused
+                            ? $"Resume {primary.Label} ({VisorTimerManager.FormatCountdown(primary.Remaining)})"
+                            : $"Pause {primary.Label} ({VisorTimerManager.FormatCountdown(primary.Remaining)})",
+                        Subtitle: "Press Enter to toggle timer state",
+                        BadgeText: "TIMER",
+                        Glyph: primary.IsPaused ? "▶" : "⏸",
+                        Payload: primary.Id,
+                        Score: 1180);
+                }
+
+                yield break;
+            }
+
+            // 3. Natural timer start command ("timer 10m", "timer 25m focus", "t 45s tea")
+            if (VisorTimerManager.TryParseCommand(raw, out ParsedTimerSpec spec))
+            {
+                string durLabel = VisorTimerManager.FormatDurationShort(spec.Duration);
+                string title = spec.Label.Equals("Timer", StringComparison.OrdinalIgnoreCase)
+                    ? $"Start {durLabel} Timer"
+                    : $"Start {durLabel} Timer · {spec.Label}";
+
+                yield return new OmnisearchResult(
+                    Id: $"timer:start:{spec.Duration.TotalSeconds}:{spec.Label}",
+                    Kind: OmnisearchResultKind.Timer,
+                    ActionType: OmnisearchActionType.StartTimer,
+                    Title: title,
+                    Subtitle: "Shows live countdown directly in the visor pill",
+                    BadgeText: "TIMER",
+                    Glyph: "⏱",
+                    Payload: $"{(long)Math.Round(spec.Duration.TotalSeconds)}|{spec.Label}",
+                    Score: 1160);
+                yield break;
+            }
+
+            // 4. Bare "timer" or "timers" -> show active timers + quick presets
+            if (string.Equals(raw, "timer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "timers", StringComparison.OrdinalIgnoreCase))
+            {
+                int rank = 1140;
+                foreach (VisorTimerSnapshot t in activeTimers)
+                {
+                    string timeText = VisorTimerManager.FormatCountdown(t.Remaining);
+                    string stateLabel = t.IsPaused ? "Paused · Enter to resume" : "Running · Enter to pause";
+                    yield return new OmnisearchResult(
+                        Id: $"timer:active:{t.Id}",
+                        Kind: OmnisearchResultKind.Timer,
+                        ActionType: OmnisearchActionType.ToggleTimerPause,
+                        Title: $"{timeText} · {t.Label}",
+                        Subtitle: stateLabel,
+                        BadgeText: t.IsPaused ? "PAUSED" : "LIVE",
+                        Glyph: t.IsPaused ? "⏸" : "⏱",
+                        Payload: t.Id,
+                        Score: rank);
+                    rank -= 5;
+                }
+
+                if (activeTimers.Count > 0)
+                {
+                    yield return new OmnisearchResult(
+                        Id: "timer:cancel-all-inline",
+                        Kind: OmnisearchResultKind.Timer,
+                        ActionType: OmnisearchActionType.CancelAllTimers,
+                        Title: activeTimers.Count == 1 ? "Cancel Active Timer" : $"Cancel All {activeTimers.Count} Timers",
+                        Subtitle: "Stop and clear running countdowns",
+                        BadgeText: "STOP",
+                        Glyph: "⏹",
+                        Payload: "all",
+                        Score: rank);
+                    rank -= 5;
+                }
+
+                yield return new OmnisearchResult(
+                    Id: "timer:preset:5m",
+                    Kind: OmnisearchResultKind.Timer,
+                    ActionType: OmnisearchActionType.StartTimer,
+                    Title: "Start 5m Timer",
+                    Subtitle: "Quick preset · Or type 'timer 10m focus'",
+                    BadgeText: "TIMER",
+                    Glyph: "⏱",
+                    Payload: "300|Timer",
+                    Score: rank - 10);
+
+                yield return new OmnisearchResult(
+                    Id: "timer:preset:25m",
+                    Kind: OmnisearchResultKind.Timer,
+                    ActionType: OmnisearchActionType.StartTimer,
+                    Title: "Start 25m Timer · Focus",
+                    Subtitle: "Focus block · Or type 'timer 1h 30m'",
+                    BadgeText: "TIMER",
+                    Glyph: "⏱",
+                    Payload: "1500|Focus",
+                    Score: rank - 20);
+            }
+        }
     }
 
     public sealed class CalculatorOmnisearchProvider : IOmnisearchProvider
@@ -234,9 +380,11 @@ public sealed partial class OmnisearchEngine
                     Score: 980);
             }
 
-            // Don't offer generic fallback web search when user is clearly using clip/calc prefixes
+            // Don't offer generic fallback web search when user is clearly using clip/calc/timer prefixes
             if (raw.StartsWith("clip", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("calc", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("timer", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("t ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith('='))
             {
                 yield break;
@@ -433,6 +581,10 @@ public sealed partial class OmnisearchEngine
                 raw.StartsWith("yt ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("clip ", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(raw, "clip", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("timer ", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "timer", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "timers", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("t ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("calc ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith('='))
             {

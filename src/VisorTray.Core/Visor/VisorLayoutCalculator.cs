@@ -57,6 +57,9 @@ public static class VisorLayoutCalculator
     public const double DownloadPeekWidth = 446.0;
     public const double DownloadPeekHeight = 52.0;
 
+    public const double TimerCompletePeekWidth = 412.0;
+    public const double TimerCompletePeekHeight = 52.0;
+
     public const double ExpandedWidth = 480.0;
     public const double ExpandedHeight = 296.0;
 
@@ -72,6 +75,18 @@ public static class VisorLayoutCalculator
             return new VisorTargetMetrics(
                 Width: DownloadPeekWidth,
                 Height: DownloadPeekHeight,
+                TopOffset: floating ? FloatingTopMargin : 0.0,
+                CornerRadiusTop: floating ? 20.0 : 0.0,
+                CornerRadiusBottom: 20.0,
+                Opacity: 1.0,
+                ExpandedContentOpacity: 0.0);
+        }
+
+        if (state == VisorVisualState.Peek && activeHudKind == VisorTray.Core.Hud.VisorHudKind.TimerComplete)
+        {
+            return new VisorTargetMetrics(
+                Width: TimerCompletePeekWidth,
+                Height: TimerCompletePeekHeight,
                 TopOffset: floating ? FloatingTopMargin : 0.0,
                 CornerRadiusTop: floating ? 20.0 : 0.0,
                 CornerRadiusBottom: 20.0,

@@ -205,6 +205,24 @@
                                 </StackPanel>
                             </Border>
 
+                            <Border x:Name="TimerPillChip"
+                                    Visibility="Collapsed"
+                                    Background="#2438BDF8"
+                                    BorderBrush="#4838BDF8"
+                                    BorderThickness="1"
+                                    CornerRadius="7"
+                                    Padding="6,2"
+                                    Margin="0,0,6,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="TimerPillChipText"
+                                           Text="⏱ 10:00"
+                                           FontFamily="Consolas, Segoe UI"
+                                           FontSize="10.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorAccentBrush}"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
                             <StackPanel x:Name="CompactWaveformPanel"
                                         Orientation="Horizontal"
                                         Height="16"
@@ -407,6 +425,69 @@
                                         Click="DownloadOpenButton_Click" />
                             </StackPanel>
                         </Grid>
+
+                        <!-- Transient Timer Complete Peek (+5m / Dismiss) -->
+                        <Grid x:Name="TimerCompleteOverlay"
+                              Visibility="Collapsed"
+                              VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="26"
+                                    Height="26"
+                                    CornerRadius="7"
+                                    Background="#28F59E0B"
+                                    BorderBrush="#66F59E0B"
+                                    BorderThickness="1"
+                                    Margin="0,0,9,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="⏱"
+                                           FontFamily="Segoe UI Symbol, Segoe UI Emoji, Segoe UI"
+                                           FontSize="13"
+                                           Foreground="#FFFBBF24"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock x:Name="TimerCompleteTitleText"
+                                           Text="Timer complete"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="TimerCompleteSubtitleText"
+                                           Text="10m countdown finished"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="9.5"
+                                           Foreground="#FFFCD34D"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <Button x:Name="TimerAddFiveButton"
+                                        Content="+5m"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Background="#2CF59E0B"
+                                        Foreground="#FFFBBF24"
+                                        Padding="9,3.5"
+                                        Margin="0,0,5,0"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Click="TimerAddFiveButton_Click" />
+                                <Button x:Name="TimerDismissButton"
+                                        Content="Dismiss"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="9,3.5"
+                                        FontSize="10"
+                                        Click="TimerDismissButton_Click" />
+                            </StackPanel>
+                        </Grid>
                     </Grid>
 
                     <!-- Expanded body (fades in smoothly as spring expands) -->
@@ -417,13 +498,81 @@
                           IsHitTestVisible="False">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
+                        <!-- Active Timer Strip (visible only when a timer is running or paused) -->
+                        <Border x:Name="ActiveTimerBanner"
+                                Grid.Row="0"
+                                Visibility="Collapsed"
+                                Margin="0,0,0,7"
+                                Background="#1C38BDF8"
+                                BorderBrush="#4038BDF8"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="10,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock x:Name="ActiveTimerCountdownText"
+                                           Grid.Column="0"
+                                           Text="09:42"
+                                           FontFamily="Consolas, Segoe UI"
+                                           FontSize="12"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource VisorAccentBrush}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+
+                                <TextBlock x:Name="ActiveTimerLabelText"
+                                           Grid.Column="1"
+                                           Text="Focus"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11"
+                                           FontWeight="Medium"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0" />
+
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ActiveTimerPauseButton"
+                                            Content="⏸"
+                                            ToolTip="Pause / Resume Timer"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="7,2"
+                                            Margin="0,0,4,0"
+                                            FontSize="10"
+                                            Click="ActiveTimerPauseButton_Click" />
+                                    <Button x:Name="ActiveTimerPlusFiveButton"
+                                            Content="+5m"
+                                            ToolTip="Add 5 minutes"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="7,2"
+                                            Margin="0,0,4,0"
+                                            FontSize="10"
+                                            Click="ActiveTimerPlusFiveButton_Click" />
+                                    <Button x:Name="ActiveTimerCancelButton"
+                                            Content="✕"
+                                            ToolTip="Cancel Timer"
+                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                            Padding="7,2"
+                                            FontSize="10"
+                                            Foreground="#FFF87171"
+                                            Click="ActiveTimerCancelButton_Click" />
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+
                         <!-- Module tab bar -->
                         <Border x:Name="ModuleTabBarBorder"
-                                Grid.Row="0"
+                                Grid.Row="1"
                                 Background="{StaticResource VisorCardBrush}"
                                 BorderBrush="{StaticResource VisorSubtleBorderBrush}"
                                 BorderThickness="1"
@@ -454,7 +603,7 @@
                         </Border>
 
                         <!-- Tab content area -->
-                        <Grid x:Name="ModuleTabContentGrid" Grid.Row="1" Margin="0,8,0,6">
+                        <Grid x:Name="ModuleTabContentGrid" Grid.Row="2" Margin="0,8,0,6">
                             <!-- TAB 0: NOW PLAYING -->
                             <Border x:Name="NowPlayingCard"
                                     Background="{StaticResource VisorCardBrush}"
@@ -1168,7 +1317,7 @@
                         <!-- Stage 8C: Visor Omnisearch & Quick Actions Command Bar -->
                         <Border x:Name="OmnisearchOverlayPanel"
                                 Grid.Row="0"
-                                Grid.RowSpan="2"
+                                Grid.RowSpan="3"
                                 Visibility="Collapsed"
                                 Margin="0,2,0,6"
                                 Background="{StaticResource VisorCardBrush}"
@@ -1289,7 +1438,7 @@
                         </Border>
 
                         <!-- Footer status / shortcut hints -->
-                        <Grid Grid.Row="2">
+                        <Grid Grid.Row="3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />

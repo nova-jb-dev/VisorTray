@@ -1,5 +1,6 @@
 using VisorTray.Core.Abstractions;
 using VisorTray.Core.Settings;
+using VisorTray.Core.Timers;
 
 namespace VisorTray.Core.Omnisearch;
 
@@ -10,7 +11,8 @@ public enum OmnisearchResultKind
     WebSearch,
     Clipboard,
     SystemCommand,
-    Url
+    Url,
+    Timer
 }
 
 public enum OmnisearchActionType
@@ -20,7 +22,11 @@ public enum OmnisearchActionType
     CopyText,
     CopyClipboardEntry,
     RunSystemCommand,
-    FillQueryPrefix
+    FillQueryPrefix,
+    StartTimer,
+    ToggleTimerPause,
+    CancelTimer,
+    CancelAllTimers
 }
 
 public sealed record InstalledAppEntry(
@@ -47,7 +53,8 @@ public sealed record OmnisearchContext(
     OmnisearchWebEngine SearchEngine,
     IReadOnlyList<InstalledAppEntry> Apps,
     IReadOnlyList<ClipboardEntry> ClipboardEntries,
-    bool PrivacyMode);
+    bool PrivacyMode,
+    IReadOnlyList<VisorTimerSnapshot>? ActiveTimers = null);
 
 /// <summary>
 /// Extensible provider contract so future quick actions (timers, snippets, integrations)

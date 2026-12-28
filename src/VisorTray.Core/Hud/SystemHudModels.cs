@@ -7,7 +7,8 @@ public enum VisorHudKind
     Power,
     MeetingAlert,
     DownloadPeek,
-    DeviceConnected
+    DeviceConnected,
+    TimerComplete
 }
 
 public readonly record struct VolumeHudSnapshot(float LevelScalar, bool IsMuted)

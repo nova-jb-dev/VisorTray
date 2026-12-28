@@ -41,10 +41,13 @@ public partial class App : Application
         }
 
         _settingsStore = new SettingsStore();
+        bool launchedAtStartup = e.Args.Any(a => string.Equals(a, "--startup", StringComparison.OrdinalIgnoreCase));
+        bool isFirstRun = !File.Exists(_settingsStore.FilePath);
+
         _settings = _settingsStore.Load();
         StartupRegistrationService.SyncFromSettings(_settings);
 
-        if (!File.Exists(_settingsStore.FilePath))
+        if (isFirstRun)
         {
             _settingsStore.Save(_settings);
         }
@@ -57,6 +60,13 @@ public partial class App : Application
 
         SetupTrayIcon();
         _visorWindow.Show();
+
+        if (isFirstRun && !launchedAtStartup)
+        {
+            Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Loaded,
+                () => OpenSettingsWindow(openUserGuide: true));
+        }
     }
 
     private void RegisterExceptionHandlers()
@@ -160,6 +170,17 @@ public partial class App : Application
             getSettings: () => _settings,
             mutateSettings: UpdateSettings,
             validateHotkeys: (toggle, clip) => _visorWindow?.TryApplyHotkeys(toggle, clip) ?? (true, true),
+            setHotkeysSuspended: suspended =>
+            {
+                if (suspended)
+                {
+                    _visorWindow?.SuspendHotkeys();
+                }
+                else
+                {
+                    _visorWindow?.ResumeHotkeys();
+                }
+            },
             onOpenDataFolder: OpenSettingsFolder,
             startInUserGuide: openUserGuide);
 

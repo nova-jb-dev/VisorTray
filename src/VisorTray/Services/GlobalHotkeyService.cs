@@ -52,7 +52,7 @@ internal sealed class GlobalHotkeyService : IDisposable
         }
     }
 
-    public void Detach()
+    public void UnregisterAll()
     {
         if (_hwnd != 0)
         {
@@ -63,6 +63,11 @@ internal sealed class GlobalHotkeyService : IDisposable
         }
 
         _handlers.Clear();
+    }
+
+    public void Detach()
+    {
+        UnregisterAll();
 
         if (_hwndSource is not null)
         {

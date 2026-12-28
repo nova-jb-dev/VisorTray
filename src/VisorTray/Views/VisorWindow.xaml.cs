@@ -418,6 +418,16 @@ public partial class VisorWindow : Window
         return (toggleOk, clipboardOk);
     }
 
+    public void SuspendHotkeys()
+    {
+        _hotkeyService?.UnregisterAll();
+    }
+
+    public void ResumeHotkeys()
+    {
+        RegisterHotkeys();
+    }
+
     public string GetLiveStatusSummary()
     {
         var activeMedia = _settings.EnableNowPlaying ? _mediaService?.ActiveSession : null;

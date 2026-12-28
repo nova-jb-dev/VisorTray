@@ -25,26 +25,32 @@ public partial class SettingsWindow : Window
     private readonly Func<VisorSettings> _getSettings;
     private readonly Action<Action<VisorSettings>> _mutateSettings;
     private readonly Func<string, string, (bool ToggleOk, bool ClipboardOk)> _validateHotkeys;
+    private readonly Action<bool> _setHotkeysSuspended;
     private readonly Action _onOpenDataFolder;
     private readonly DispatcherTimer _savedFadeTimer;
 
     private bool _isLoading;
     private CaptureTarget _captureTarget = CaptureTarget.None;
+    private bool _hotkeysSuspended;
 
     public SettingsWindow(
         Func<VisorSettings> getSettings,
         Action<Action<VisorSettings>> mutateSettings,
         Func<string, string, (bool ToggleOk, bool ClipboardOk)> validateHotkeys,
+        Action<bool> setHotkeysSuspended,
         Action onOpenDataFolder,
         bool startInUserGuide = false)
     {
         _getSettings = getSettings;
         _mutateSettings = mutateSettings;
         _validateHotkeys = validateHotkeys;
+        _setHotkeysSuspended = setHotkeysSuspended;
         _onOpenDataFolder = onOpenDataFolder;
 
         InitializeComponent();
         FooterVersionText.Text = $"VisorTray {AppVersionInfo.DisplayTag} · Brackley Dev";
+        Deactivated += (_, _) => CancelCapture();
+        Closed += (_, _) => CancelCapture();
 
         _savedFadeTimer = new DispatcherTimer
         {
@@ -68,6 +74,7 @@ public partial class SettingsWindow : Window
 
         if (showUserGuide)
         {
+            CancelCapture();
             SettingsScrollViewer.Visibility = Visibility.Collapsed;
             UserGuideView.Visibility = Visibility.Visible;
             WindowHeaderTitle.Text = "VisorTray User Guide";
@@ -279,11 +286,23 @@ public partial class SettingsWindow : Window
 
     private void ToggleHotkeyButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_captureTarget == CaptureTarget.ToggleVisor)
+        {
+            CancelCapture();
+            return;
+        }
+
         BeginCapture(CaptureTarget.ToggleVisor);
     }
 
     private void ClipboardHotkeyButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_captureTarget == CaptureTarget.ClipboardHistory)
+        {
+            CancelCapture();
+            return;
+        }
+
         BeginCapture(CaptureTarget.ClipboardHistory);
     }
 
@@ -300,10 +319,33 @@ public partial class SettingsWindow : Window
     private void BeginCapture(CaptureTarget target)
     {
         _captureTarget = target;
+        SuspendHotkeysForCapture();
         var s = _getSettings();
         ToggleHotkeyButton.Content = target == CaptureTarget.ToggleVisor ? "Press shortcut… (Esc)" : s.ToggleHotkey;
         ClipboardHotkeyButton.Content = target == CaptureTarget.ClipboardHistory ? "Press shortcut… (Esc)" : s.ClipboardHotkey;
         ShowHotkeyStatus("Press a modifier (Ctrl / Alt / Shift / Win) + key, or Esc to cancel.");
+    }
+
+    private void SuspendHotkeysForCapture()
+    {
+        if (_hotkeysSuspended)
+        {
+            return;
+        }
+
+        _hotkeysSuspended = true;
+        _setHotkeysSuspended(true);
+    }
+
+    private void ResumeHotkeysAfterCapture()
+    {
+        if (!_hotkeysSuspended)
+        {
+            return;
+        }
+
+        _hotkeysSuspended = false;
+        _setHotkeysSuspended(false);
     }
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -374,11 +416,13 @@ public partial class SettingsWindow : Window
 
         if (string.Equals(nextToggle, nextClipboard, StringComparison.OrdinalIgnoreCase))
         {
+            ResumeHotkeysAfterCapture();
             LoadFromSettings();
             ShowHotkeyStatus($"Conflict: '{canonicalShortcut}' is already assigned to the other VisorTray shortcut.");
             return;
         }
 
+        _hotkeysSuspended = false;
         var (toggleOk, clipboardOk) = _validateHotkeys(nextToggle, nextClipboard);
         bool targetOk = target == CaptureTarget.ToggleVisor ? toggleOk : clipboardOk;
 
@@ -404,9 +448,14 @@ public partial class SettingsWindow : Window
 
     private void CancelCapture()
     {
+        bool wasCapturing = _captureTarget != CaptureTarget.None || _hotkeysSuspended;
         _captureTarget = CaptureTarget.None;
-        LoadFromSettings();
-        HotkeyStatusText.Visibility = Visibility.Collapsed;
+        ResumeHotkeysAfterCapture();
+        if (wasCapturing)
+        {
+            LoadFromSettings();
+            HotkeyStatusText.Visibility = Visibility.Collapsed;
+        }
     }
 
     private void ShowHotkeyStatus(string message)

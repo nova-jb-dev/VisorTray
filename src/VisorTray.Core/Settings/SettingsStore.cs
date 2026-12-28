@@ -92,12 +92,12 @@ public sealed class SettingsStore
 
     private static VisorSettings Normalize(VisorSettings s)
     {
-        if (s.ClipboardRetentionDays is not (1 or 7 or 30))
+        if (s.ClipboardRetentionHours is not (0 or 6 or 24 or 168 or 720))
         {
-            s.ClipboardRetentionDays = 7;
+            s.ClipboardRetentionHours = 168;
         }
 
-        if (s.ShelfRetentionHours is not (0 or 5 or 24 or 168 or 720))
+        if (s.ShelfRetentionHours is not (0 or 6 or 24 or 168 or 720))
         {
             s.ShelfRetentionHours = 24;
         }

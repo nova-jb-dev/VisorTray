@@ -32,7 +32,7 @@ internal sealed class ClipboardMonitorService : IDisposable
     private nint _hwnd;
     private bool _listening;
     private bool _enabled = true;
-    private int _retentionDays = 7;
+    private int _retentionHours = 168;
     private DateTimeOffset _suppressSelfCopyUntilUtc = DateTimeOffset.MinValue;
     private bool _disposed;
 
@@ -57,13 +57,13 @@ internal sealed class ClipboardMonitorService : IDisposable
         _pruneTimer.Tick += (_, _) => _ = PruneAsync();
     }
 
-    public void Attach(HwndSource hwndSource, bool enabled, int retentionDays)
+    public void Attach(HwndSource hwndSource, bool enabled, int retentionHours)
     {
         Detach();
         _hwndSource = hwndSource;
         _hwnd = hwndSource.Handle;
         _enabled = enabled;
-        _retentionDays = retentionDays;
+        _retentionHours = retentionHours;
 
         _hwndSource.AddHook(WndProc);
         if (_hwnd != 0 && NativeMethods.AddClipboardFormatListener(_hwnd))
@@ -75,11 +75,11 @@ internal sealed class ClipboardMonitorService : IDisposable
         _ = PruneAsync();
     }
 
-    public void Configure(bool enabled, int retentionDays)
+    public void Configure(bool enabled, int retentionHours)
     {
-        bool retentionChanged = _retentionDays != retentionDays;
+        bool retentionChanged = _retentionHours != retentionHours;
         _enabled = enabled;
-        _retentionDays = retentionDays;
+        _retentionHours = retentionHours;
 
         if (retentionChanged)
         {
@@ -89,14 +89,14 @@ internal sealed class ClipboardMonitorService : IDisposable
 
     public async Task PruneAsync()
     {
-        if (_disposed)
+        if (_disposed || _retentionHours <= 0)
         {
             return;
         }
 
         try
         {
-            int removed = await _store.PruneExpiredAsync(TimeSpan.FromDays(Math.Max(1, _retentionDays)));
+            int removed = await _store.PruneExpiredAsync(TimeSpan.FromHours(_retentionHours));
             if (removed > 0)
             {
                 HistoryChanged?.Invoke(this, EventArgs.Empty);

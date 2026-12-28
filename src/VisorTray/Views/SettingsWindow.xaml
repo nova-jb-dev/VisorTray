@@ -625,10 +625,10 @@
                                 </StackPanel>
                                 <ComboBox x:Name="ShelfRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
                                     <ComboBoxItem Content="Off (Manual only)" Tag="0" />
-                                    <ComboBoxItem Content="After 5 Hours" Tag="5" />
-                                    <ComboBoxItem Content="After 1 Day" Tag="24" />
-                                    <ComboBoxItem Content="After 7 Days" Tag="168" />
-                                    <ComboBoxItem Content="After 30 Days" Tag="720" />
+                                    <ComboBoxItem Content="6 Hours" Tag="6" />
+                                    <ComboBoxItem Content="24 Hours" Tag="24" />
+                                    <ComboBoxItem Content="7 Days" Tag="168" />
+                                    <ComboBoxItem Content="30 Days" Tag="720" />
                                 </ComboBox>
                             </Grid>
 
@@ -653,9 +653,11 @@
                                     <TextBlock Text="Pinned items are always kept" Style="{StaticResource SettingSubLabelStyle}" />
                                 </StackPanel>
                                 <ComboBox x:Name="ClipboardRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="24 Hours" Tag="1" />
-                                    <ComboBoxItem Content="7 Days" Tag="7" />
-                                    <ComboBoxItem Content="30 Days" Tag="30" />
+                                    <ComboBoxItem Content="Off (Manual only)" Tag="0" />
+                                    <ComboBoxItem Content="6 Hours" Tag="6" />
+                                    <ComboBoxItem Content="24 Hours" Tag="24" />
+                                    <ComboBoxItem Content="7 Days" Tag="168" />
+                                    <ComboBoxItem Content="30 Days" Tag="720" />
                                 </ComboBox>
                             </Grid>
                         </StackPanel>

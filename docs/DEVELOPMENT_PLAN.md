@@ -54,13 +54,13 @@
 
 ## Stage 4 — Temporary File Shelf (Drag-and-Hold Access)
 - Dragging file(s) from Explorer, Desktop, or browsers near the top-center edge wakes and expands the **Shelf** drop zone.
-- Stores staged copies/references in `%LOCALAPPDATA%\VisorTray\shelf` (originals untouched), with toggleable auto-remove retention (Off / 5h / 1d / 7d / 30d).
+- Stores staged copies/references in `%LOCALAPPDATA%\VisorTray\shelf` (originals untouched), with toggleable auto-remove retention (Off / 6h / 24h / 7d / 30d).
 - Shows thumbnails/shell icons, names, and sizes; quick actions for Open, Copy Path, Reveal in Explorer, Remove, Clear All.
 - Native **drag-out** (`DragDrop.DoDragDrop` with `CF_HDROP`) straight into Outlook, Teams, Slack, Explorer, or browser upload inputs.
 - **Windows Test Gate 4:** Drag 1 and multiple files onto the visor, switch apps, drag them back out into another folder and a browser/chat app; verify originals stay untouched and clearing removes temp copies.
 
 ## Stage 5 — Clipboard History
-- Event-driven Win32 `AddClipboardFormatListener` storing text, images, file paths, and hex/RGB colours in local SQLite (`%LOCALAPPDATA%\VisorTray\clipboard.db`) with configurable retention (24h / 7d / 30d).
+- Event-driven Win32 `AddClipboardFormatListener` storing text, images, file paths, and hex/RGB colours in local SQLite (`%LOCALAPPDATA%\VisorTray\clipboard.db`) with configurable retention (Off / 6h / 24h / 7d / 30d).
 - Deduplication, pinning, instant search/filter, full preview on hover/select, and one-click re-copy / paste.
 - Accessible via the **Clipboard** tab and global hotkey (`Ctrl+Alt+V`).
 - Respects Windows clipboard privacy formats (`CanIncludeInClipboardHistory` / `ExcludeClipboardContentFromMonitorProcessing`) so password managers are excluded, plus Privacy Mode masking.

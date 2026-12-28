@@ -62,7 +62,7 @@ VisorTray is designed to be **100% local-first** with zero telemetry, zero analy
 
 ### Temporary File Shelf (Drag-and-Hold)
 - **Drag-to-Wake Drop Zone:** Drag one or multiple files (any file type or folder) onto the top-center visor to wake and expand the Shelf.
-- **Originals Untouched:** Stages copies under `%LOCALAPPDATA%\VisorTray\shelf` preserving exact filenames, with configurable **Auto-Remove retention** (`Off`, `5 Hours`, `1 Day`, `7 Days`, `30 Days`).
+- **Originals Untouched:** Stages copies under `%LOCALAPPDATA%\VisorTray\shelf` preserving exact filenames, with configurable **Auto-Remove retention** (`Off`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days`).
 - **Native Drag-Out (`CF_HDROP`):** Drag individual items — or **⇪ Drag All (N)** — straight back out into Explorer, Outlook, Teams, Slack, Discord, or browser upload inputs, alongside quick actions for **Open**, **Copy Path**, **Reveal in Explorer**, **Remove**, and **Clear All**.
 
 ### Clipboard History
@@ -106,8 +106,8 @@ All settings save automatically to `%APPDATA%\VisorTray\settings.json`:
 | **Privacy** | Exclude from Screen Capture | `On` | Applies `WDA_EXCLUDEFROMCAPTURE` |
 | | Privacy Mode | `Off` | Masks clipboard text & image previews |
 | **Modules** | Now Playing / Volume HUD / Charging / File Shelf / Clipboard / Calendar | `On` | Independently toggle each module |
-| | File Shelf Auto-Remove | `After 1 Day` | `Off`, `5 Hours`, `1 Day`, `7 Days`, `30 Days` |
-| | Clipboard Retention | `7 Days` | `24 Hours`, `7 Days`, `30 Days` (pinned items kept) |
+| | File Shelf Auto-Remove | `24 Hours` | `Off`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days` |
+| | Clipboard Retention | `7 Days` | `Off`, `6 Hours`, `24 Hours`, `7 Days`, `30 Days` (pinned items kept) |
 | **Calendar** | Provider | `Classic Outlook (Local)` | `Classic Outlook (Local)`, `Local / URL .ics File`, or `Disabled` |
 | | Pre-Meeting Peek Alert | `5 minutes before` | `Off`, `2m`, `5m`, `10m`, `15m` |
 | | `.ics` File Path or URL | *(empty)* | Optional local `.ics` file or feed fallback |

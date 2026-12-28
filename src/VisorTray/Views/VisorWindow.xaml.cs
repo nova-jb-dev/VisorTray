@@ -197,7 +197,7 @@ public partial class VisorWindow : Window
 
             _clipboardService = new ClipboardMonitorService(_clipboardStore, Dispatcher);
             _clipboardService.HistoryChanged += (_, _) => Dispatcher.BeginInvoke(() => _ = RefreshClipboardAsync());
-            _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardRetentionDays);
+            _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardRetentionHours);
         }
 
         _dismissHookService = new DismissInputHookService(
@@ -253,7 +253,7 @@ public partial class VisorWindow : Window
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
         bool clipboardConfigChanged =
             _settings.EnableClipboardHistory != updated.EnableClipboardHistory ||
-            _settings.ClipboardRetentionDays != updated.ClipboardRetentionDays;
+            _settings.ClipboardRetentionHours != updated.ClipboardRetentionHours;
         bool privacyChanged = _settings.PrivacyMode != updated.PrivacyMode;
         bool shelfRetentionChanged = _settings.ShelfRetentionHours != updated.ShelfRetentionHours;
         bool calendarChanged =
@@ -291,7 +291,7 @@ public partial class VisorWindow : Window
 
         if (clipboardConfigChanged)
         {
-            _clipboardService?.Configure(_settings.EnableClipboardHistory, _settings.ClipboardRetentionDays);
+            _clipboardService?.Configure(_settings.EnableClipboardHistory, _settings.ClipboardRetentionHours);
         }
 
         if (privacyChanged || clipboardConfigChanged)

@@ -42,10 +42,13 @@ public sealed class VisorSettings
     public bool EnableClipboardHistory { get; set; } = true;
     public bool EnableCalendar { get; set; } = true;
 
-    public int ClipboardRetentionDays { get; set; } = 7;
+    /// <summary>
+    /// Auto-remove unpinned Clipboard History items after this many hours (0 = Off/Manual, 6, 24, 168, 720).
+    /// </summary>
+    public int ClipboardRetentionHours { get; set; } = 168;
 
     /// <summary>
-    /// Auto-remove staged File Shelf items after this many hours (0 = Off/Manual, 5, 24, 168, 720).
+    /// Auto-remove staged File Shelf items after this many hours (0 = Off/Manual, 6, 24, 168, 720).
     /// </summary>
     public int ShelfRetentionHours { get; set; } = 24;
 

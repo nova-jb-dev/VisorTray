@@ -32,7 +32,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(VisorIdleMode.CompactPill, loaded.IdleMode);
         Assert.True(loaded.ExcludeFromScreenCapture);
         Assert.Equal(CalendarProviderMode.ClassicOutlook, loaded.CalendarProvider);
-        Assert.Equal(7, loaded.ClipboardRetentionDays);
+        Assert.Equal(168, loaded.ClipboardRetentionHours);
+        Assert.Equal(24, loaded.ShelfRetentionHours);
     }
 
     [Fact]
@@ -49,7 +50,8 @@ public sealed class SettingsStoreTests : IDisposable
             IdleMode = VisorIdleMode.AutoHideEdgeStrip,
             ReduceMotion = true,
             PrivacyMode = true,
-            ClipboardRetentionDays = 30,
+            ClipboardRetentionHours = 6,
+            ShelfRetentionHours = 720,
             CalendarProvider = CalendarProviderMode.IcsFallback,
             IcsSourcePathOrUrl = @"C:\Calendars\work.ics",
             PreMeetingAlertMinutes = 10
@@ -64,7 +66,8 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(VisorIdleMode.AutoHideEdgeStrip, reloaded.IdleMode);
         Assert.True(reloaded.ReduceMotion);
         Assert.True(reloaded.PrivacyMode);
-        Assert.Equal(30, reloaded.ClipboardRetentionDays);
+        Assert.Equal(6, reloaded.ClipboardRetentionHours);
+        Assert.Equal(720, reloaded.ShelfRetentionHours);
         Assert.Equal(CalendarProviderMode.IcsFallback, reloaded.CalendarProvider);
         Assert.Equal(@"C:\Calendars\work.ics", reloaded.IcsSourcePathOrUrl);
         Assert.Equal(10, reloaded.PreMeetingAlertMinutes);
@@ -80,7 +83,7 @@ public sealed class SettingsStoreTests : IDisposable
         VisorSettings loaded = store.Load();
 
         Assert.Equal(VisorStyle.FlushTopEdge, loaded.Style);
-        Assert.Equal(7, loaded.ClipboardRetentionDays);
+        Assert.Equal(168, loaded.ClipboardRetentionHours);
     }
 
     [Fact]
@@ -91,14 +94,16 @@ public sealed class SettingsStoreTests : IDisposable
 
         store.Save(new VisorSettings
         {
-            ClipboardRetentionDays = 999,
+            ClipboardRetentionHours = 999,
+            ShelfRetentionHours = 999,
             PreMeetingAlertMinutes = -5,
             AccentHex = ""
         });
 
         VisorSettings reloaded = store.Load();
 
-        Assert.Equal(7, reloaded.ClipboardRetentionDays);
+        Assert.Equal(168, reloaded.ClipboardRetentionHours);
+        Assert.Equal(24, reloaded.ShelfRetentionHours);
         Assert.Equal(5, reloaded.PreMeetingAlertMinutes);
         Assert.Equal("#38BDF8", reloaded.AccentHex);
     }

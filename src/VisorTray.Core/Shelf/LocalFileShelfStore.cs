@@ -261,8 +261,8 @@ public sealed class LocalFileShelfStore : IFileShelfStore
     public static string FormatRetentionLabel(int hours) => hours switch
     {
         <= 0 => "Off",
-        5 => "5h",
-        24 => "1d",
+        6 => "6h",
+        24 => "24h",
         168 => "7d",
         720 => "30d",
         _ => $"{hours}h"

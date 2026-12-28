@@ -81,7 +81,7 @@ public partial class SettingsWindow : Window
             SelectComboByTag(ShelfRetentionCombo, s.ShelfRetentionHours.ToString());
 
             EnableClipboardCheck.IsChecked = s.EnableClipboardHistory;
-            SelectComboByTag(ClipboardRetentionCombo, s.ClipboardRetentionDays.ToString());
+            SelectComboByTag(ClipboardRetentionCombo, s.ClipboardRetentionHours.ToString());
 
             EnableCalendarCheck.IsChecked = s.EnableCalendar;
             SelectComboByTag(CalendarProviderCombo, s.CalendarProvider.ToString());
@@ -174,9 +174,9 @@ public partial class SettingsWindow : Window
             }
 
             s.EnableClipboardHistory = EnableClipboardCheck.IsChecked == true;
-            if (int.TryParse(GetSelectedTag(ClipboardRetentionCombo), out int clipDays))
+            if (int.TryParse(GetSelectedTag(ClipboardRetentionCombo), out int clipHours))
             {
-                s.ClipboardRetentionDays = clipDays;
+                s.ClipboardRetentionHours = clipHours;
             }
 
             s.EnableCalendar = EnableCalendarCheck.IsChecked == true;

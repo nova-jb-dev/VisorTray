@@ -138,7 +138,9 @@
 - **Windows Test Gate 8D:** Verify `dotnet test` passes; start short and labeled timers via `Ctrl+Alt+K`, verify live countdown updates on the compact pill, test pause/cancel/+5m, verify completion peek and chime, and confirm timer ticks stop completely when idle.
 
 ### Stage 8E (`v0.2.0`) — Settings Polish, Update Check Refresh, User Guide, Docs & `v0.2.0` Release Sign-Off
-- **Update Checker Polish:** Add a throttled background re-check when opening the system tray popout (e.g., if >15 minutes since the last check, plus dynamic `User-Agent` version using `AppVersionInfo.SemVer`) so newly published releases surface promptly without waiting 12 hours.
+- **Update Checker Polish & Pill Indicator:**
+  - Add a throttled background re-check when opening the system tray popout (e.g., if >15 minutes since the last check, plus dynamic `User-Agent` version using `AppVersionInfo.SemVer`) so newly published releases surface promptly without waiting 12 hours.
+  - Show a subtle **green pulsing ring around the left blue dot** in the visor pill whenever a newer GitHub release is available (static green ring under Reduce Motion; yields cleanly when mic/cam privacy dots are active).
 - Update **`VisorTray Settings`** (new module toggles, `Ctrl+Alt+K` shortcut capture, Omnisearch default search engine dropdown).
 - Update built-in **`UserGuideControl`** and **`README.md`** (feature docs, shortcuts table, Settings reference, and Privacy transparency note for explicit web searches).
 - Bump version to `0.2.0` across `VisorTray.csproj`, `VisorTray.Core.csproj`, `app.manifest`, and `installer/VisorTray.iss`.

@@ -1,11 +1,15 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
 using VisorTray.Core.Input;
 using VisorTray.Core.Settings;
 using VisorTray.Services;
+using Brush = System.Windows.Media.Brush;
+using Color = System.Windows.Media.Color;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using MediaColorConverter = System.Windows.Media.ColorConverter;
 
 namespace VisorTray.Views;
 
@@ -31,7 +35,8 @@ public partial class SettingsWindow : Window
         Func<VisorSettings> getSettings,
         Action<Action<VisorSettings>> mutateSettings,
         Func<string, string, (bool ToggleOk, bool ClipboardOk)> validateHotkeys,
-        Action onOpenDataFolder)
+        Action onOpenDataFolder,
+        bool startInUserGuide = false)
     {
         _getSettings = getSettings;
         _mutateSettings = mutateSettings;
@@ -51,7 +56,74 @@ public partial class SettingsWindow : Window
         };
 
         LoadFromSettings();
+        ShowSection(startInUserGuide);
     }
+
+    public void ShowSection(bool showUserGuide)
+    {
+        Brush activeBg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#2638BDF8"));
+        Brush activeFg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#FF38BDF8"));
+        Brush inactiveFg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#FF94A3B8"));
+
+        if (showUserGuide)
+        {
+            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            UserGuideView.Visibility = Visibility.Visible;
+            WindowHeaderTitle.Text = "VisorTray User Guide";
+            WindowHeaderSubtitle.Text = "Quick reference · How everything works";
+
+            NavGuideButton.Background = activeBg;
+            NavGuideButton.Foreground = activeFg;
+            NavGuideButton.FontWeight = FontWeights.SemiBold;
+            NavSettingsButton.Background = System.Windows.Media.Brushes.Transparent;
+            NavSettingsButton.Foreground = inactiveFg;
+            NavSettingsButton.FontWeight = FontWeights.Normal;
+
+            ResizeKeepingCenter(targetWidth: 860, targetHeight: 680);
+            UserGuideView.ScrollToTop();
+        }
+        else
+        {
+            UserGuideView.Visibility = Visibility.Collapsed;
+            SettingsScrollViewer.Visibility = Visibility.Visible;
+            WindowHeaderTitle.Text = "VisorTray Settings";
+            WindowHeaderSubtitle.Text = "Instant-save · Local configuration";
+
+            NavSettingsButton.Background = activeBg;
+            NavSettingsButton.Foreground = activeFg;
+            NavSettingsButton.FontWeight = FontWeights.SemiBold;
+            NavGuideButton.Background = System.Windows.Media.Brushes.Transparent;
+            NavGuideButton.Foreground = inactiveFg;
+            NavGuideButton.FontWeight = FontWeights.Normal;
+
+            ResizeKeepingCenter(targetWidth: 600, targetHeight: 660);
+        }
+    }
+
+    private void ResizeKeepingCenter(double targetWidth, double targetHeight)
+    {
+        if (Math.Abs(Width - targetWidth) < 1 && Math.Abs(Height - targetHeight) < 1)
+        {
+            return;
+        }
+
+        double centerX = Left + Width / 2.0;
+        double centerY = Top + Height / 2.0;
+
+        Width = targetWidth;
+        Height = targetHeight;
+
+        if (IsLoaded)
+        {
+            var wa = SystemParameters.WorkArea;
+            Left = Math.Clamp(centerX - Width / 2.0, wa.Left + 10, wa.Right - Width - 10);
+            Top = Math.Clamp(centerY - Height / 2.0, wa.Top + 10, wa.Bottom - Height - 10);
+        }
+    }
+
+    private void NavSettingsButton_Click(object sender, RoutedEventArgs e) => ShowSection(showUserGuide: false);
+
+    private void NavGuideButton_Click(object sender, RoutedEventArgs e) => ShowSection(showUserGuide: true);
 
     public void LoadFromSettings()
     {

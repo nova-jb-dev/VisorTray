@@ -18,14 +18,13 @@ A lightweight, native Windows dynamic visor / top-edge HUD for **Now Playing** m
 
 ## Screenshots
 
-<!-- Replace with Windows screenshots before public v0.1.0 launch -->
 | Compact Pill & Now Playing | Temporary File Shelf & Clipboard History |
 | :---: | :---: |
-| *Screenshot slot: Compact pill + expanded Now Playing* | *Screenshot slot: File Shelf drag-and-hold & Clipboard History* |
+| ![Now Playing](docs/screenshots/visor-now-playing.png) | ![File Shelf & Clipboard History](docs/screenshots/visor-shelf-clipboard.png) |
 
-| Custom System Tray Popout | VisorTray Settings |
+| Volume HUD & Outlook Calendar | Custom Tray Popout & Built-In User Guide |
 | :---: | :---: |
-| *Screenshot slot: Stylised dark tray popout* | *Screenshot slot: Instant-save VisorTray Settings window* |
+| ![Volume HUD & Calendar](docs/screenshots/visor-calendar-volume.png) | ![Tray Popout & User Guide](docs/screenshots/tray-and-settings.png) |
 
 ---
 

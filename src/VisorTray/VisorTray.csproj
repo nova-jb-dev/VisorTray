@@ -27,6 +27,7 @@
   <ItemGroup>
     <Resource Include="Assets\VisorTray.ico" />
     <Resource Include="Assets\VisorTray.png" />
+    <Resource Include="Assets\Guide\*.png" />
   </ItemGroup>
 
 </Project>

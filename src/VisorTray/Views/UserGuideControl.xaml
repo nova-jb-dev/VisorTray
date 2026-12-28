@@ -1,0 +1,335 @@
+<UserControl x:Class="VisorTray.Views.UserGuideControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#FF0B0F19">
+    <UserControl.Resources>
+        <Style x:Key="TocButtonStyle" TargetType="Button">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="#FF94A3B8" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="Margin" Value="0,1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bg"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Left" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="#14FFFFFF" />
+                                <Setter Property="Foreground" Value="#FFF1F5F9" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GuideHeadingStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="17" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="#FFF8FAFC" />
+            <Setter Property="Margin" Value="0,24,0,10" />
+        </Style>
+
+        <Style x:Key="GuideBodyStyle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="Foreground" Value="#FFCBD5E1" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="LineHeight" Value="20" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style x:Key="GuideStepStyle" TargetType="TextBlock" BasedOn="{StaticResource GuideBodyStyle}">
+            <Setter Property="Margin" Value="10,0,0,7" />
+        </Style>
+
+        <Style x:Key="GuideTableCardStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FF121826" />
+            <Setter Property="BorderBrush" Value="#20FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,4,0,14" />
+        </Style>
+
+        <Style x:Key="GuideImageFrameStyle" TargetType="Border">
+            <Setter Property="Background" Value="#FF0E1422" />
+            <Setter Property="BorderBrush" Value="#26FFFFFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Margin" Value="0,4,0,14" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="216" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left Table of Contents (RecordReport-style scroll-spy navigation) -->
+        <Border Grid.Column="0"
+                Background="#FF0D121F"
+                BorderBrush="#1AFFFFFF"
+                BorderThickness="0,0,1,0"
+                Padding="14,16,12,16">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top"
+                           Text="User guide"
+                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           Foreground="#FFF8FAFC"
+                           Margin="10,0,0,14" />
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="TocPanel">
+                        <Button x:Name="TocQuickStart" Content="Quick start" Style="{StaticResource TocButtonStyle}" Tag="0" Click="TocButton_Click" />
+                        <Button x:Name="TocUsingVisor" Content="Using the visor" Style="{StaticResource TocButtonStyle}" Tag="1" Click="TocButton_Click" />
+                        <Button x:Name="TocNowPlaying" Content="Now Playing" Style="{StaticResource TocButtonStyle}" Tag="2" Click="TocButton_Click" />
+                        <Button x:Name="TocVolumeHud" Content="Volume HUD &amp; scroll" Style="{StaticResource TocButtonStyle}" Tag="3" Click="TocButton_Click" />
+                        <Button x:Name="TocFileShelf" Content="Temporary File Shelf" Style="{StaticResource TocButtonStyle}" Tag="4" Click="TocButton_Click" />
+                        <Button x:Name="TocClipboard" Content="Clipboard History" Style="{StaticResource TocButtonStyle}" Tag="5" Click="TocButton_Click" />
+                        <Button x:Name="TocCalendar" Content="Outlook Calendar" Style="{StaticResource TocButtonStyle}" Tag="6" Click="TocButton_Click" />
+                        <Button x:Name="TocShortcuts" Content="Shortcuts &amp; settings" Style="{StaticResource TocButtonStyle}" Tag="7" Click="TocButton_Click" />
+                        <Button x:Name="TocTroubleshooting" Content="If something isn't right" Style="{StaticResource TocButtonStyle}" Tag="8" Click="TocButton_Click" />
+                        <Button x:Name="TocYourData" Content="Your data &amp; updates" Style="{StaticResource TocButtonStyle}" Tag="9" Click="TocButton_Click" />
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- Right Scrollable Guide Content -->
+        <ScrollViewer x:Name="GuideScrollViewer"
+                      Grid.Column="1"
+                      VerticalScrollBarVisibility="Auto"
+                      Padding="26,18,24,28"
+                      ScrollChanged="GuideScrollViewer_ScrollChanged">
+            <StackPanel x:Name="GuideContentStack" MaxWidth="580" HorizontalAlignment="Left">
+
+                <!-- 0. QUICK START -->
+                <TextBlock x:Name="SecQuickStart" Text="Quick start" Style="{StaticResource GuideHeadingStyle}" Margin="0,0,0,10" />
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="1. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Hover the top-center pill on your primary monitor to peek, or click it to pin it open." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="2. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Press " /><Run Text="Ctrl+Alt+Space" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" from any app to expand or collapse the visor." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="3. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Play Spotify, YouTube, or VLC to see live artwork, waveform bars, scrubbing, and audio output switching." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="4. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Drag any file or folder from Explorer onto the top-center pill to hold it on the " /><Run Text="File Shelf" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=", then drag it back out into another app." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="5. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Press " /><Run Text="Ctrl+Alt+V" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" anytime to search, pin, or paste from your local " /><Run Text="Clipboard History" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text="." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="6. " FontWeight="SemiBold" Foreground="#FF38BDF8" />
+                    <Run Text="Left- or right-click the VisorTray icon in the Windows system tray for quick toggles, " /><Run Text="Settings" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=", or this guide." />
+                </TextBlock>
+
+                <TextBlock Style="{StaticResource GuideBodyStyle}" Margin="0,4,0,10">
+                    <Run Text="VisorTray never appears in your Windows taskbar or Alt+Tab, and clicking the visor never steals keyboard focus while you're typing." Foreground="#FF94A3B8" />
+                </TextBlock>
+
+                <!-- 1. USING THE VISOR -->
+                <TextBlock x:Name="SecUsingVisor" Text="Using the visor" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="VisorTray anchors to the top-center of your " /><Run Text="Windows primary monitor" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=". Transparent space beside and below the pill passes clicks straight through to maximized browser tabs and title bars." />
+                </TextBlock>
+                <Border Style="{StaticResource GuideTableCardStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="155" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Flush vs. Floating" FontWeight="SemiBold" Foreground="#FFF8FAFC" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Attach flat to the top edge of the screen or float as a rounded capsule." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Compact vs. Auto-Hide" FontWeight="SemiBold" Foreground="#FFF8FAFC" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Keep a small pill visible, or collapse down to a slim wake strip at the top edge." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Closing the visor" FontWeight="SemiBold" Foreground="#FFF8FAFC" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Click anywhere outside the visor, press Esc, or press Ctrl+Alt+Space again." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Fullscreen &amp; games" FontWeight="SemiBold" Foreground="#FFF8FAFC" Margin="0,0,10,0" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="The visor automatically hides during fullscreen videos and games, then returns when you exit." Style="{StaticResource GuideBodyStyle}" Margin="0" />
+                    </Grid>
+                </Border>
+
+                <!-- 2. NOW PLAYING -->
+                <TextBlock x:Name="SecNowPlaying" Text="Now Playing" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Play music or video in " /><Run Text="Spotify, Brave, Chrome, Edge, Firefox, or VLC" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=". The compact pill shows album artwork, a source badge, and a live audio waveform that pauses automatically when quiet." />
+                </TextBlock>
+                <Border Style="{StaticResource GuideImageFrameStyle}">
+                    <Image Source="pack://application:,,,/Assets/Guide/guide-now-playing.png" Stretch="Uniform" />
+                </Border>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Auto-switching. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="If you pause Spotify and start a YouTube video, the compact pill switches automatically. When two or more media apps are open, chips appear at the top of the Now Playing card so you can jump between them." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Audio output switcher. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Click the headphones chip in the bottom-right corner of Now Playing to switch between speakers and headphones without leaving your current window." />
+                </TextBlock>
+
+                <!-- 3. VOLUME HUD & SCROLL -->
+                <TextBlock x:Name="SecVolumeHud" Text="Volume HUD &amp; scroll" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Pressing keyboard volume keys, turning a headset wheel, or muting triggers a brief Volume HUD peek at the top of the screen that automatically tucks away after about 1.5 seconds." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Scroll directly on the pill. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Hover the compact pill and roll your mouse wheel up or down to change system volume in 4% steps (scrolling up while muted unmutes automatically)." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Laptop power peek. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="On laptops, plugging in or unplugging power shows a brief charging/battery peek. Desktop PCs stay quiet." />
+                </TextBlock>
+
+                <!-- 4. TEMPORARY FILE SHELF -->
+                <TextBlock x:Name="SecFileShelf" Text="Temporary File Shelf" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Drag one or multiple files (or folders) from File Explorer or your Desktop onto the top-center visor. The visor wakes and expands into the Shelf drop zone." />
+                </TextBlock>
+                <Border Style="{StaticResource GuideImageFrameStyle}">
+                    <Image Source="pack://application:,,,/Assets/Guide/guide-shelf-clipboard.png" Stretch="Uniform" />
+                </Border>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Originals stay untouched. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="VisorTray holds temporary copies with their exact filenames intact. Switch to Outlook, Teams, Slack, Explorer, or a browser upload box, then drag any item straight out — or use " /><Run Text="Drag All" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" to drag every staged file at once." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Auto-Remove retention. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="In Settings, choose whether staged files clear automatically after 6 hours, 24 hours, 7 days, 30 days, or only when you remove them manually." />
+                </TextBlock>
+
+                <!-- 5. CLIPBOARD HISTORY -->
+                <TextBlock x:Name="SecClipboard" Text="Clipboard History" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="VisorTray keeps a local searchable history of copied text, screenshots, hex/RGB/HSL colour codes (with live colour swatches), and copied files." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="• Search: " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Press Ctrl+Alt+V, click the search box, and start typing to filter instantly." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="• Copy or instant paste: " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Click an item (or 📋) to copy it back, or double-click (or ⚡) to paste it straight into your active app." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="• Pinning: " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Click ☆ to keep favourite snippets at the top. Pinned items are never deleted by Clear or auto-retention." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideStepStyle}">
+                    <Run Text="• Privacy: " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Desktop password managers are automatically excluded, and Privacy Mode in the tray popout masks all previews during screen shares." />
+                </TextBlock>
+
+                <!-- 6. OUTLOOK CALENDAR -->
+                <TextBlock x:Name="SecCalendar" Text="Outlook Calendar" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="When Classic Outlook desktop is running, VisorTray reads today's schedule directly from Outlook on your PC with zero network calls. You can also choose a local .ics file in Settings." />
+                </TextBlock>
+                <Border Style="{StaticResource GuideImageFrameStyle}">
+                    <Image Source="pack://application:,,,/Assets/Guide/guide-calendar-volume.png" Stretch="Uniform" />
+                </Border>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Countdowns &amp; 1-click Join. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Within an hour of your next meeting, the compact pill shows a countdown badge (for example, Standup · 5m). Right before it starts, a brief peek appears with a direct Join button for Microsoft Teams, Zoom, Google Meet, or Webex." />
+                </TextBlock>
+
+                <!-- 7. SHORTCUTS & SETTINGS -->
+                <TextBlock x:Name="SecShortcuts" Text="Shortcuts &amp; settings" Style="{StaticResource GuideHeadingStyle}" />
+                <Border Style="{StaticResource GuideImageFrameStyle}">
+                    <Image Source="pack://application:,,,/Assets/Guide/guide-tray-settings.png" Stretch="Uniform" />
+                </Border>
+                <Border Style="{StaticResource GuideTableCardStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="155" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Ctrl+Alt+Space" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Text="Expand or collapse the visor from anywhere (customisable in Settings)." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Ctrl+Alt+V" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Text="Open the visor straight to Clipboard History (customisable in Settings)." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Esc" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,8" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="Collapse the expanded visor." Style="{StaticResource GuideBodyStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Text="Mouse Wheel" FontFamily="Consolas, Segoe UI" FontWeight="SemiBold" Foreground="#FF38BDF8" Margin="0,0,10,0" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="Scroll over the compact pill to adjust system volume." Style="{StaticResource GuideBodyStyle}" Margin="0" />
+                    </Grid>
+                </Border>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Every toggle in Settings saves immediately. To change a shortcut, click its button, press your new key combination, and VisorTray automatically checks for conflicts." />
+                </TextBlock>
+
+                <!-- 8. IF SOMETHING ISN'T RIGHT -->
+                <TextBlock x:Name="SecTroubleshooting" Text="If something isn't right" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Calendar says Classic Outlook is not running. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="VisorTray intentionally never opens Outlook behind your back. Launch Classic Outlook desktop and click Refresh, or browse to a local .ics file in Settings." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="A shortcut says it is already in use. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Windows or another app already registered that combination. Click the shortcut button in Settings and pick a different combo." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Visor disappears during a video or game. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="That is Auto-Hide in Fullscreen working as intended. You can turn it off in Settings if you prefer the visor to stay visible." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Visor doesn't show in screenshots or screen shares. " FontWeight="SemiBold" Foreground="#FFF8FAFC" />
+                    <Run Text="Hide from Screen Capture is on by default for privacy. Turn it off in Settings if you want to capture the visor." />
+                </TextBlock>
+
+                <!-- 9. YOUR DATA & UPDATES -->
+                <TextBlock x:Name="SecYourData" Text="Your data &amp; updates" Style="{StaticResource GuideHeadingStyle}" />
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="Everything stays on this computer. Settings live in " /><Run Text="%APPDATA%\VisorTray" FontFamily="Consolas, Segoe UI" Foreground="#FFF8FAFC" /><Run Text=", and staged shelf files and clipboard history live in " /><Run Text="%LOCALAPPDATA%\VisorTray" FontFamily="Consolas, Segoe UI" Foreground="#FFF8FAFC" /><Run Text="." />
+                </TextBlock>
+                <TextBlock Style="{StaticResource GuideBodyStyle}">
+                    <Run Text="If " /><Run Text="Check for Updates" FontWeight="SemiBold" Foreground="#FFF8FAFC" /><Run Text=" is enabled, VisorTray quietly checks the public GitHub releases page for nova-jb-dev/VisorTray and shows a download banner in the system tray popout when a newer installer is available. No personal data is ever sent." />
+                </TextBlock>
+
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

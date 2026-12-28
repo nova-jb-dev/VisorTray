@@ -98,7 +98,8 @@ public partial class App : Application
             onToggleExpand: () => _visorWindow?.TogglePinnedExpanded(),
             onOpenClipboard: () => _visorWindow?.OpenClipboardTab(),
             onToggleVisorVisible: () => _visorWindow?.ToggleManualVisibility(),
-            onOpenSettings: OpenSettingsWindow,
+            onOpenSettings: () => OpenSettingsWindow(openUserGuide: false),
+            onOpenUserGuide: () => OpenSettingsWindow(openUserGuide: true),
             onOpenDataFolder: OpenSettingsFolder,
             onDownloadUpdate: OpenUpdateDownload,
             onExit: ShutdownApp);
@@ -141,11 +142,12 @@ public partial class App : Application
         _trayFlyout.ShowNearTray();
     }
 
-    private void OpenSettingsWindow()
+    private void OpenSettingsWindow(bool openUserGuide = false)
     {
         if (_settingsWindow is not null)
         {
             _settingsWindow.LoadFromSettings();
+            _settingsWindow.ShowSection(openUserGuide);
             if (_settingsWindow.WindowState == WindowState.Minimized)
             {
                 _settingsWindow.WindowState = WindowState.Normal;
@@ -158,7 +160,8 @@ public partial class App : Application
             getSettings: () => _settings,
             mutateSettings: UpdateSettings,
             validateHotkeys: (toggle, clip) => _visorWindow?.TryApplyHotkeys(toggle, clip) ?? (true, true),
-            onOpenDataFolder: OpenSettingsFolder);
+            onOpenDataFolder: OpenSettingsFolder,
+            startInUserGuide: openUserGuide);
 
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         _settingsWindow.Show();

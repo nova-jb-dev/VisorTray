@@ -22,6 +22,7 @@ public partial class TrayFlyoutWindow : Window
     private readonly Action _onOpenClipboard;
     private readonly Action _onToggleVisorVisible;
     private readonly Action _onOpenSettings;
+    private readonly Action _onOpenUserGuide;
     private readonly Action _onOpenDataFolder;
     private readonly Action<UpdateAvailability> _onDownloadUpdate;
     private readonly Action _onExit;
@@ -40,6 +41,7 @@ public partial class TrayFlyoutWindow : Window
         Action onOpenClipboard,
         Action onToggleVisorVisible,
         Action onOpenSettings,
+        Action onOpenUserGuide,
         Action onOpenDataFolder,
         Action<UpdateAvailability> onDownloadUpdate,
         Action onExit)
@@ -53,6 +55,7 @@ public partial class TrayFlyoutWindow : Window
         _onOpenClipboard = onOpenClipboard;
         _onToggleVisorVisible = onToggleVisorVisible;
         _onOpenSettings = onOpenSettings;
+        _onOpenUserGuide = onOpenUserGuide;
         _onOpenDataFolder = onOpenDataFolder;
         _onDownloadUpdate = onDownloadUpdate;
         _onExit = onExit;
@@ -193,6 +196,12 @@ public partial class TrayFlyoutWindow : Window
     {
         Hide();
         _onOpenSettings();
+    }
+
+    private void UserGuideButton_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _onOpenUserGuide();
     }
 
     private void ExpandToggleButton_Click(object sender, RoutedEventArgs e)

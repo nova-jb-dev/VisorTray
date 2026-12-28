@@ -102,18 +102,20 @@
   - Add an inline **Input Device** selector right alongside the existing **Output Device** selector in the expanded visor.
 - **Windows Test Gate 8A:** Verify `dotnet test` passes; test mic/webcam indicators with Teams, Zoom, Discord, or browser calls; switch between multiple microphones and verify default input updates in Windows Sound settings with zero UI freeze/deadlock when toggling Bluetooth headsets.
 
-### Stage 8B (`v0.2.0`) — Downloads Watcher → Auto-Shelf Peek
-- **Pure-C# Download Filter & Debouncer (`VisorTray.Core`):**
-  - Filter out incomplete/temporary browser files (`.crdownload`, `.part`, `.tmp`, `.opdownload`, hidden/zero-byte lock files) and debounce rapid rename/write bursts, with xUnit coverage.
-- **Windows Downloads Watcher (`DownloadsWatcherService`):**
-  - Monitor the real Windows Known Folder `Downloads` (`FOLDERID_Downloads` with `%USERPROFILE%\Downloads` fallback) via `FileSystemWatcher`, waiting until the file handle is unlocked/readable before emitting a notification.
-- **Minimalist Auto-Shelf Peek (`VisorHudKind.DownloadPeek`):**
-  - Spring-animated transient peek showing filename, file icon/size, and **only 3 actions**:
+### Stage 8B (`v0.2.0`) — Downloads Watcher Peek & Device Connected Peek
+- **Part 1 — Downloads Watcher → Auto-Shelf Peek:**
+  - Pure-C# download completion filter & debouncer (`VisorTray.Core`) ignoring incomplete/temp browser files (`.crdownload`, `.part`, `.tmp`, `.opdownload`, hidden/zero-byte lock files) and debouncing rapid rename/write bursts, with xUnit coverage.
+  - `DownloadsWatcherService` monitoring the real Windows Known Folder `Downloads` (`FOLDERID_Downloads` with `%USERPROFILE%\Downloads` fallback) via `FileSystemWatcher`, waiting until the file handle is unlocked/readable before notifying.
+  - Spring-animated transient peek (`VisorHudKind.DownloadPeek`) showing filename, file icon/size, and **only 3 actions**:
     1. **Add to Shelf** — stages the file into `%LOCALAPPDATA%\VisorTray\shelf` via `LocalFileShelfStore`.
     2. **Copy** — places the file onto the Windows clipboard (`CF_HDROP`) for immediate `Ctrl+V` paste into Explorer, Outlook, Teams, Slack, or browsers.
     3. **Open** — launches the downloaded file with its default Windows app.
-  - Add Settings toggle (`Downloads Watcher Peek`).
-- **Windows Test Gate 8B:** Verify `dotnet test` passes; download files in Chrome/Edge/Brave/Firefox (including larger files that write `.crdownload`/`.part` first); confirm the peek triggers only on completion, shows strictly **Add to Shelf**, **Copy**, and **Open**, works with zero focus steal, and each action behaves as expected.
+- **Part 2 — Peripheral & Audio Device Connected Peek (Heads-Up Only):**
+  - Event-driven detection combining Core Audio endpoint arrivals (`IMMNotificationClient` render/capture active transitions) and native Win32 `WM_DEVICECHANGE` (`RegisterDeviceNotification` for USB/HID/webcam peripherals) with ~400ms coalescing/deduplication so a multi-interface device (e.g. USB headset) triggers one clean peek instead of multiple.
+  - Pure-C# `DeviceConnectionClassifier` (`VisorTray.Core`) with unit tests mapping symbols (`🎧` headphones/headset, `🎙` mic, `🔊` speakers, `⌨` keyboard, `🖱` mouse, `📷` camera, `🎮` controller, `🔌` USB device) and friendly names.
+  - Non-interactive heads-up peek (`VisorHudKind.DeviceConnected`) showing **`<Symbol> <Device Name> connected`** (~2.4s auto-collapse, zero buttons, zero focus steal).
+- **Settings Toggles:** Add toggles for both **Downloads Watcher Peek** and **Device Connected Peek**.
+- **Windows Test Gate 8B:** Verify `dotnet test` passes; download files in Chrome/Edge/Brave/Firefox (confirming no premature triggers and strictly **Add to Shelf**, **Copy**, **Open**); connect Bluetooth headphones, a USB mic, keyboard/mouse, or USB drive and confirm a single clean `<Symbol> <Device Name> connected` heads-up peek appears and auto-collapses with zero focus steal.
 
 ### Stage 8C (`v0.2.0`) — Visor Omnisearch & Quick Actions Command Bar
 - **Global Launcher Shortcut:** Customizable hotkey defaulting to **`Ctrl+Alt+K`** (avoiding Windows/PowerToys `Alt+Space`), configurable via live shortcut capture with conflict detection and hotkey suspension during capture.

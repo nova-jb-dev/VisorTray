@@ -1,0 +1,12 @@
+<Application x:Class="VisorTray.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <Application.Resources>
+        <SolidColorBrush x:Key="VisorSurfaceBrush" Color="#EE0D1017" />
+        <SolidColorBrush x:Key="VisorBorderBrush" Color="#33FFFFFF" />
+        <SolidColorBrush x:Key="VisorAccentBrush" Color="#38BDF8" />
+        <SolidColorBrush x:Key="VisorTextPrimaryBrush" Color="#F8FAFC" />
+        <SolidColorBrush x:Key="VisorTextMutedBrush" Color="#94A3B8" />
+    </Application.Resources>
+</Application>

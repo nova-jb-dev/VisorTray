@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.22621.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>VisorTray</AssemblyName>
+    <RootNamespace>VisorTray</RootNamespace>
+    <Version>0.1.0</Version>
+    <InformationalVersion>0.1.0-beta</InformationalVersion>
+    <Authors>Brackley Dev</Authors>
+    <Company>Brackley Dev</Company>
+    <Copyright>Copyright (c) 2026 Brackley Dev</Copyright>
+    <Description>Lightweight native Windows dynamic visor HUD for media, volume, file shelf, clipboard history, and local Outlook calendar.</Description>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\VisorTray.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\VisorTray.Core\VisorTray.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\VisorTray.ico" />
+    <Resource Include="Assets\VisorTray.png" />
+  </ItemGroup>
+
+</Project>

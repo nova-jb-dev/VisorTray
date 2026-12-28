@@ -1,0 +1,105 @@
+using VisorTray.Core.Settings;
+using Xunit;
+
+namespace VisorTray.Tests;
+
+public sealed class SettingsStoreTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public SettingsStoreTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"VisorTrayTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Load_ReturnsDefaults_WhenFileDoesNotExist()
+    {
+        var store = new SettingsStore(Path.Combine(_tempDir, "missing.json"));
+
+        VisorSettings loaded = store.Load();
+
+        Assert.Equal(VisorStyle.FlushTopEdge, loaded.Style);
+        Assert.Equal(VisorIdleMode.CompactPill, loaded.IdleMode);
+        Assert.True(loaded.ExcludeFromScreenCapture);
+        Assert.Equal(CalendarProviderMode.ClassicOutlook, loaded.CalendarProvider);
+        Assert.Equal(7, loaded.ClipboardRetentionDays);
+    }
+
+    [Fact]
+    public void SaveAndLoad_RoundTripsSettings_AndRaisesChangedEvent()
+    {
+        string path = Path.Combine(_tempDir, "nested", "settings.json");
+        var store = new SettingsStore(path);
+        VisorSettings? eventPayload = null;
+        store.SettingsChanged += (_, updated) => eventPayload = updated;
+
+        var original = new VisorSettings
+        {
+            Style = VisorStyle.FloatingCapsule,
+            IdleMode = VisorIdleMode.AutoHideEdgeStrip,
+            ReduceMotion = true,
+            PrivacyMode = true,
+            ClipboardRetentionDays = 30,
+            CalendarProvider = CalendarProviderMode.IcsFallback,
+            IcsSourcePathOrUrl = @"C:\Calendars\work.ics",
+            PreMeetingAlertMinutes = 10
+        };
+
+        store.Save(original);
+        VisorSettings reloaded = store.Load();
+
+        Assert.True(File.Exists(path));
+        Assert.NotNull(eventPayload);
+        Assert.Equal(VisorStyle.FloatingCapsule, reloaded.Style);
+        Assert.Equal(VisorIdleMode.AutoHideEdgeStrip, reloaded.IdleMode);
+        Assert.True(reloaded.ReduceMotion);
+        Assert.True(reloaded.PrivacyMode);
+        Assert.Equal(30, reloaded.ClipboardRetentionDays);
+        Assert.Equal(CalendarProviderMode.IcsFallback, reloaded.CalendarProvider);
+        Assert.Equal(@"C:\Calendars\work.ics", reloaded.IcsSourcePathOrUrl);
+        Assert.Equal(10, reloaded.PreMeetingAlertMinutes);
+    }
+
+    [Fact]
+    public void Load_ReturnsDefaults_WhenJsonIsCorrupt()
+    {
+        string path = Path.Combine(_tempDir, "corrupt.json");
+        File.WriteAllText(path, "{ this is not valid json");
+
+        var store = new SettingsStore(path);
+        VisorSettings loaded = store.Load();
+
+        Assert.Equal(VisorStyle.FlushTopEdge, loaded.Style);
+        Assert.Equal(7, loaded.ClipboardRetentionDays);
+    }
+
+    [Fact]
+    public void Save_NormalizesOutOfRangeValues()
+    {
+        string path = Path.Combine(_tempDir, "normalized.json");
+        var store = new SettingsStore(path);
+
+        store.Save(new VisorSettings
+        {
+            ClipboardRetentionDays = 999,
+            PreMeetingAlertMinutes = -5,
+            AccentHex = ""
+        });
+
+        VisorSettings reloaded = store.Load();
+
+        Assert.Equal(7, reloaded.ClipboardRetentionDays);
+        Assert.Equal(5, reloaded.PreMeetingAlertMinutes);
+        Assert.Equal("#38BDF8", reloaded.AccentHex);
+    }
+}

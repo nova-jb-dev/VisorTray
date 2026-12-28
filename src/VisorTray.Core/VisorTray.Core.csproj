@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>VisorTray.Core</AssemblyName>
+    <RootNamespace>VisorTray.Core</RootNamespace>
+    <Version>0.1.0</Version>
+    <Authors>Brackley Dev</Authors>
+    <Company>Brackley Dev</Company>
+    <Copyright>Copyright (c) 2026 Brackley Dev</Copyright>
+    <Description>Core settings, spring physics, and domain abstractions for VisorTray.</Description>
+  </PropertyGroup>
+
+</Project>

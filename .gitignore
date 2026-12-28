@@ -1,0 +1,20 @@
+# Build & IDE outputs
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+coverage*/
+
+# Local publish & installer outputs (tested locally via SMB or built in CI)
+publish/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

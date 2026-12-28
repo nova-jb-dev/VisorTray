@@ -1,0 +1,106 @@
+name: Build, Test & Release VisorTray
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish artifacts to GitHub Release'
+        required: false
+        default: false
+        type: boolean
+      release_tag:
+        description: 'Optional release tag override (defaults to v<Version> from VisorTray.csproj)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Resolve version & release tag
+        id: meta
+        shell: pwsh
+        run: |
+          [xml]$csproj = Get-Content "src/VisorTray/VisorTray.csproj"
+          $version = $csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          if (-not $version) { $version = "0.1.0" }
+
+          $tag = "v$version"
+          if ($env:GITHUB_REF -like "refs/tags/*") {
+            $tag = $env:GITHUB_REF.Substring("refs/tags/".Length)
+          } elseif ("${{ inputs.release_tag }}" -ne "") {
+            $tag = "${{ inputs.release_tag }}"
+          }
+
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Resolved version=$version, tag=$tag"
+
+      - name: Run xUnit tests
+        shell: pwsh
+        run: |
+          dotnet test tests/VisorTray.Tests/VisorTray.Tests.csproj -c Release --verbosity normal
+
+      - name: Publish portable single-file VisorTray.exe
+        shell: pwsh
+        run: |
+          dotnet publish src/VisorTray/VisorTray.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:PublishSingleFile=true `
+            -p:IncludeNativeLibrariesForSelfExtract=true `
+            -p:EnableCompressionInSingleFile=true `
+            -o publish/win-x64
+
+      - name: Build Inno Setup 6 installer (VisorTray-Setup.exe)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) {
+            $iscc = "$env:LocalAppData\Programs\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DMyAppVersion=${{ steps.meta.outputs.version }}" "installer\VisorTray.iss"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: VisorTray-win-x64-${{ steps.meta.outputs.tag }}
+          path: |
+            publish/win-x64/VisorTray.exe
+            publish/installer/VisorTray-Setup.exe
+
+      - name: Publish to GitHub Release (latest)
+        if: |
+          github.ref == 'refs/heads/main' ||
+          startsWith(github.ref, 'refs/tags/v') ||
+          (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: VisorTray ${{ steps.meta.outputs.tag }}
+          make_latest: true
+          generate_release_notes: true
+          overwrite_files: true
+          files: |
+            publish/win-x64/VisorTray.exe
+            publish/installer/VisorTray-Setup.exe

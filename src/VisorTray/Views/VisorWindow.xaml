@@ -70,13 +70,24 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left visual: either default dot or album artwork thumbnail -->
+                        <!-- Left visual: status dot(s) (switches green for cam / orange for mic) or album artwork thumbnail -->
                         <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
-                            <Ellipse x:Name="AccentDot"
-                                     Width="8"
-                                     Height="8"
-                                     VerticalAlignment="Center"
-                                     Fill="{StaticResource VisorAccentBrush}" />
+                            <StackPanel x:Name="AccentDotsPanel"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Ellipse x:Name="AccentDot"
+                                         Width="8"
+                                         Height="8"
+                                         VerticalAlignment="Center"
+                                         Fill="{StaticResource VisorAccentBrush}" />
+                                <Ellipse x:Name="SecondaryAccentDot"
+                                         Width="8"
+                                         Height="8"
+                                         Margin="4,0,0,0"
+                                         VerticalAlignment="Center"
+                                         Fill="#FFF97316"
+                                         Visibility="Collapsed" />
+                            </StackPanel>
 
                             <Border x:Name="CompactArtBorder"
                                     Width="20"

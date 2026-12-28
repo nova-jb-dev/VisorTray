@@ -49,8 +49,33 @@ public sealed class PrivacyDeviceActivityEvaluatorTests
         Assert.True(snapshot.ActiveApps[1].UsesMicrophone);
         Assert.False(snapshot.ActiveApps[1].UsesCamera);
 
-        Assert.Equal("Camera & Microphone active · Teams (+1)", snapshot.CompactTooltip);
-        Assert.Equal("Mic & Cam · Teams +1", snapshot.ExpandedBadgeText);
+        Assert.Equal("Cam & Mic in use · Teams (+1)", snapshot.CompactTooltip);
+        Assert.Equal("Cam & Mic", snapshot.CompactStatusLabel);
+        Assert.Equal("Cam & Mic · Teams +1", snapshot.ExpandedBadgeText);
+    }
+
+    [Fact]
+    public void Evaluate_DetectsActiveSession_WhenStopTimeIsEarlierThanStartTime()
+    {
+        var entries = new[]
+        {
+            // Repeat session on Windows 11 where LastUsedTimeStop retains previous session's stop timestamp
+            new PrivacyConsentEntry(
+                PrivacyDeviceKind.Microphone,
+                "Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe",
+                IsNonPackaged: false,
+                LastUsedTimeStart: 133700000200000000,
+                LastUsedTimeStop: 133700000100000000)
+        };
+
+        PrivacyActivitySnapshot snapshot = PrivacyDeviceActivityEvaluator.Evaluate(entries);
+
+        Assert.True(snapshot.IsMicrophoneActive);
+        Assert.False(snapshot.IsCameraActive);
+        Assert.Equal("Sound Recorder", snapshot.PrimaryAppName);
+        Assert.Equal("Mic in use", snapshot.CompactStatusLabel);
+        Assert.Equal("Mic in use · Sound Recorder", snapshot.CompactTooltip);
+        Assert.Equal("Mic in use · Sound Recorder", snapshot.ExpandedBadgeText);
     }
 
     [Fact]
@@ -74,6 +99,7 @@ public sealed class PrivacyDeviceActivityEvaluatorTests
     [InlineData(@"C:#Program Files#Google#Chrome#Application#chrome.exe", true, "Chrome")]
     [InlineData("MSTeams_8wekyb3d8bbwe", false, "Teams")]
     [InlineData("Microsoft.WindowsCamera_8wekyb3d8bbwe", false, "Camera")]
+    [InlineData("Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe", false, "Sound Recorder")]
     [InlineData("5319275A.WhatsAppDesktop_cv1g1gvanyjgm", false, "WhatsApp")]
     [InlineData(@"C:#Tools#custom_recorder.exe", true, "Custom recorder")]
     public void ResolveFriendlyAppName_NormalizesPackagedAndNonPackagedKeys(
@@ -99,7 +125,8 @@ public sealed class PrivacyDeviceActivityEvaluatorTests
 
         Assert.True(a.StructurallyEquals(b));
         Assert.False(a.StructurallyEquals(c));
-        Assert.Equal("Camera active · Camera", a.CompactTooltip);
-        Assert.Equal("Cam · Camera", a.ExpandedBadgeText);
+        Assert.Equal("Cam in use", a.CompactStatusLabel);
+        Assert.Equal("Cam in use · Camera", a.CompactTooltip);
+        Assert.Equal("Cam in use · Camera", a.ExpandedBadgeText);
     }
 }

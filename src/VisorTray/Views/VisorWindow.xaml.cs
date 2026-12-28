@@ -730,7 +730,7 @@ public partial class VisorWindow : Window
 
         if (showingHud)
         {
-            AccentDot.Visibility = Visibility.Collapsed;
+            AccentDotsPanel.Visibility = Visibility.Collapsed;
             CompactArtBorder.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Collapsed;
             HeaderSecondaryText.Visibility = Visibility.Collapsed;
@@ -749,7 +749,7 @@ public partial class VisorWindow : Window
             Brush accent = ParseBrush(active.AccentHex, "#38BDF8");
             Brush softAccent = ParseSoftBrush(active.AccentHex, 0x26);
 
-            AccentDot.Visibility = Visibility.Collapsed;
+            AccentDotsPanel.Visibility = Visibility.Collapsed;
             CompactArtBorder.Visibility = Visibility.Visible;
             CompactArtBorder.Width = isPeek ? 28 : 20;
             CompactArtBorder.Height = isPeek ? 28 : 20;
@@ -779,7 +779,9 @@ public partial class VisorWindow : Window
         {
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
-            AccentDot.Visibility = Visibility.Visible;
+            AccentDotsPanel.Visibility = Visibility.Visible;
+            AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
+            SecondaryAccentDot.Visibility = Visibility.Collapsed;
             CompactArtBorder.Visibility = Visibility.Collapsed;
             CompactSourceBadge.Visibility = Visibility.Collapsed;
             CompactWaveformPanel.Visibility = Visibility.Collapsed;
@@ -840,7 +842,7 @@ public partial class VisorWindow : Window
             }
         }
 
-        UpdatePrivacyIndicatorUi(state, showingHud);
+        UpdatePrivacyIndicatorUi(state, showingHud, hasMedia && active is not null && !isExpanded);
 
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
@@ -980,7 +982,7 @@ public partial class VisorWindow : Window
         RefreshInputActiveHighlight();
     }
 
-    private void UpdatePrivacyIndicatorUi(VisorVisualState state, bool showingHud)
+    private void UpdatePrivacyIndicatorUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
     {
         bool show = _settings.EnableMediaPrivacyIndicators &&
                     _privacyActivity.IsAnyActive &&
@@ -990,42 +992,85 @@ public partial class VisorWindow : Window
         if (!show)
         {
             PrivacyIndicatorBadge.Visibility = Visibility.Collapsed;
+            SecondaryAccentDot.Visibility = Visibility.Collapsed;
             return;
         }
 
         bool mic = _privacyActivity.IsMicrophoneActive;
         bool cam = _privacyActivity.IsCameraActive;
-
-        MicActiveDot.Visibility = mic ? Visibility.Visible : Visibility.Collapsed;
-        CamActiveDot.Visibility = cam ? Visibility.Visible : Visibility.Collapsed;
-        CamActiveDot.Margin = mic && cam ? new Thickness(4, 0, 0, 0) : new Thickness(0);
-
         bool isExpanded = state == VisorVisualState.Expanded;
-        if (isExpanded)
+        bool isPeek = state == VisorVisualState.Peek;
+
+        // Green for camera, orange for mic — switch the left blue AccentDot directly whenever it's visible!
+        if (!showingCompactMedia)
         {
-            PrivacyIndicatorText.Text = _privacyActivity.ExpandedBadgeText;
+            if (cam && mic)
+            {
+                AccentDot.Fill = ParseBrush("#22C55E", "#22C55E");
+                SecondaryAccentDot.Fill = ParseBrush("#F97316", "#F97316");
+                SecondaryAccentDot.Visibility = Visibility.Visible;
+            }
+            else if (cam)
+            {
+                AccentDot.Fill = ParseBrush("#22C55E", "#22C55E");
+                SecondaryAccentDot.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                AccentDot.Fill = ParseBrush("#F97316", "#F97316");
+                SecondaryAccentDot.Visibility = Visibility.Collapsed;
+            }
+
+            // When idle/peek (no media), keep the header crisp: "VisorTray" + message badge ("Cam in use" / "Mic in use")
+            if (isPeek && !string.IsNullOrWhiteSpace(_privacyActivity.PrimaryAppName))
+            {
+                HeaderSecondaryText.Text = _privacyActivity.PrimaryAppName;
+                HeaderSecondaryText.Visibility = Visibility.Visible;
+            }
+
+            // In compact/peek idle mode, let the privacy status pill take the right slot cleanly
+            if (!isExpanded)
+            {
+                StatusBadge.Visibility = Visibility.Collapsed;
+            }
+
+            // Left dot already shows the color, so right pill shows clean text message only
+            MicActiveDot.Visibility = Visibility.Collapsed;
+            CamActiveDot.Visibility = Visibility.Collapsed;
+            PrivacyIndicatorText.Margin = new Thickness(0);
+            PrivacyIndicatorText.Text = isExpanded
+                ? _privacyActivity.ExpandedBadgeText
+                : _privacyActivity.CompactStatusLabel;
             PrivacyIndicatorText.Visibility = Visibility.Visible;
-            PrivacyIndicatorBadge.Padding = new Thickness(7, 2.5, 8, 2.5);
-            PrivacyIndicatorBadge.Cursor = System.Windows.Input.Cursors.Hand;
+            PrivacyIndicatorBadge.Padding = new Thickness(7, 2, 7, 2);
+            PrivacyIndicatorBadge.Margin = isExpanded ? new Thickness(0, 0, 6, 0) : new Thickness(0);
+            PrivacyIndicatorBadge.Cursor = isExpanded
+                ? System.Windows.Input.Cursors.Hand
+                : System.Windows.Input.Cursors.Arrow;
         }
         else
         {
+            // While Now Playing artwork replaces the left dot, show compact glowing green/orange dot(s) before waveform
+            MicActiveDot.Visibility = mic ? Visibility.Visible : Visibility.Collapsed;
+            CamActiveDot.Visibility = cam ? Visibility.Visible : Visibility.Collapsed;
+            CamActiveDot.Margin = mic && cam ? new Thickness(4, 0, 0, 0) : new Thickness(0);
             PrivacyIndicatorText.Visibility = Visibility.Collapsed;
             PrivacyIndicatorBadge.Padding = new Thickness(5.5, 3, 5.5, 3);
+            PrivacyIndicatorBadge.Margin = new Thickness(0, 0, 6, 0);
             PrivacyIndicatorBadge.Cursor = System.Windows.Input.Cursors.Arrow;
         }
 
-        if (mic && !cam)
-        {
-            PrivacyIndicatorBadge.Background = ParseSoftBrush("#F97316", 0x26);
-            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#F97316", 0x5C);
-            PrivacyIndicatorText.Foreground = ParseBrush("#FDBA74", "#FDBA74");
-        }
-        else if (cam && !mic)
+        if (cam && !mic)
         {
             PrivacyIndicatorBadge.Background = ParseSoftBrush("#22C55E", 0x26);
             PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#22C55E", 0x5C);
             PrivacyIndicatorText.Foreground = ParseBrush("#86EFAC", "#86EFAC");
+        }
+        else if (mic && !cam)
+        {
+            PrivacyIndicatorBadge.Background = ParseSoftBrush("#F97316", 0x26);
+            PrivacyIndicatorBadge.BorderBrush = ParseSoftBrush("#F97316", 0x5C);
+            PrivacyIndicatorText.Foreground = ParseBrush("#FDBA74", "#FDBA74");
         }
         else
         {

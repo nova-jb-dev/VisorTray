@@ -31,6 +31,14 @@ public sealed record PrivacyActivitySnapshot(
 
     public string PrimaryAppName => ActiveApps.Count > 0 ? ActiveApps[0].DisplayName : string.Empty;
 
+    public string CompactStatusLabel => (IsMicrophoneActive, IsCameraActive) switch
+    {
+        (true, true) => "Cam & Mic",
+        (false, true) => "Cam in use",
+        (true, false) => "Mic in use",
+        _ => string.Empty
+    };
+
     public string CompactTooltip
     {
         get
@@ -42,9 +50,9 @@ public sealed record PrivacyActivitySnapshot(
 
             string deviceLabel = (IsMicrophoneActive, IsCameraActive) switch
             {
-                (true, true) => "Camera & Microphone active",
-                (false, true) => "Camera active",
-                _ => "Microphone active"
+                (true, true) => "Cam & Mic in use",
+                (false, true) => "Cam in use",
+                _ => "Mic in use"
             };
 
             if (ActiveApps.Count == 0)
@@ -69,13 +77,7 @@ public sealed record PrivacyActivitySnapshot(
                 return string.Empty;
             }
 
-            string prefix = (IsMicrophoneActive, IsCameraActive) switch
-            {
-                (true, true) => "Mic & Cam",
-                (false, true) => "Cam",
-                _ => "Mic"
-            };
-
+            string prefix = CompactStatusLabel;
             if (ActiveApps.Count == 0)
             {
                 return prefix;
@@ -148,6 +150,7 @@ public static class PrivacyDeviceActivityEvaluator
         ["skype"] = "Skype",
         ["skypeapp"] = "Skype",
         ["windowscamera"] = "Camera",
+        ["windowssoundrecorder"] = "Sound Recorder",
         ["soundrecorder"] = "Sound Recorder",
         ["voicerecorder"] = "Sound Recorder",
         ["audacity"] = "Audacity",
@@ -169,8 +172,11 @@ public static class PrivacyDeviceActivityEvaluator
 
         foreach (PrivacyConsentEntry entry in entries)
         {
-            // Windows sets LastUsedTimeStart > 0 and LastUsedTimeStop == 0 while a device handle is actively open
-            if (entry.LastUsedTimeStart <= 0 || entry.LastUsedTimeStop != 0)
+            // Windows marks active access either with LastUsedTimeStop == 0 OR by updating
+            // LastUsedTimeStart ahead of the previous session's LastUsedTimeStop.
+            bool isActive = entry.LastUsedTimeStart > 0 &&
+                            (entry.LastUsedTimeStop == 0 || entry.LastUsedTimeStop < entry.LastUsedTimeStart);
+            if (!isActive)
             {
                 continue;
             }

@@ -147,7 +147,8 @@
 
 ## Future Roadmap (`v0.3.0`)
 
-### Stage 9 (`v0.3.0`) — Ambient Utilities & Notification Ping
+### Stage 9 (`v0.3.0`) — Ambient Utilities, Quick Launch Pins & Notification Ping
+- **Pinned Apps & Bookmarks (Quick Launch Empty State):** When nothing is playing, clicking the visor opens a **Quick Launch** view with up to 4–5 user-pinned Windows apps (reusing `v0.2.0`'s local app indexer + shell icons) and/or browser bookmarks (open in default browser, with optional local import from Chrome/Edge/Brave/Firefox bookmarks), switching seamlessly back to full Now Playing controls whenever media is active.
 - **Ephemeral Scratchpad Tab:** Minimalist, auto-saved local plain-text scratchpad (`%LOCALAPPDATA%\VisorTray\scratchpad.txt`) inside the visor for jotting down phone numbers, ticket IDs, or quick call notes without opening Notepad (with quick Copy All / Clear actions).
 - **Bluetooth & Peripheral Battery Peeks:** Query connected Bluetooth audio/HID device battery levels (PnP `DEVPKEY_Bluetooth_Battery` / BLE Battery Service) to show battery percentages right inside the audio device switcher, plus an optional low-battery peek.
 - **Windows Notification Ping / Subtle Peek:** Listen for incoming Windows toast notifications (via WinRT `UserNotificationListener` where package identity is available, or lightweight UI Automation toast-arrival fallback for the unpackaged portable `.exe`) to trigger a brief, non-intrusive visual pulse/ping on the visor pill—respecting Privacy Mode and Do Not Disturb / Focus Assist.

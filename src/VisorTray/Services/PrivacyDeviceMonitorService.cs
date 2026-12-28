@@ -7,9 +7,9 @@ using VisorTray.Core.Privacy;
 namespace VisorTray.Services;
 
 /// <summary>
-/// Event-driven monitor for Windows microphone &amp; webcam activity using
-/// HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore.
-/// Uses kernel RegNotifyChangeKeyValue wait handles so idle CPU usage stays near 0%.
+/// Monitors Windows microphone &amp; webcam activity using CapabilityAccessManager\ConsentStore
+/// across both HKCU and HKLM (64-bit registry view). Uses kernel RegNotifyChangeKeyValue wait
+/// handles for instant wakeup plus a lightweight 1.5s fallback so updates are never missed.
 /// </summary>
 internal sealed class PrivacyDeviceMonitorService : IDisposable
 {
@@ -22,6 +22,7 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
     private const uint RegNotifyChangeName = 0x00000001;
     private const uint RegNotifyChangeLastSet = 0x00000004;
     private const uint RegNotifyFilter = RegNotifyChangeName | RegNotifyChangeLastSet;
+    private const int FallbackPollIntervalMs = 1500;
 
     private readonly Dispatcher _dispatcher;
     private readonly object _lifecycleLock = new();
@@ -112,6 +113,7 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
 
             using var micChangedEvent = new AutoResetEvent(false);
             using var camChangedEvent = new AutoResetEvent(false);
+            using RegistryKey hkcuBase = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
 
             RegistryKey? micKey = null;
             RegistryKey? camKey = null;
@@ -120,34 +122,31 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
             {
                 while (!_disposed && !stopEvent.WaitOne(0))
                 {
-                    micKey ??= TryOpenReadOnlySubKey(MicrophoneConsentPath);
-                    camKey ??= TryOpenReadOnlySubKey(WebcamConsentPath);
+                    micKey ??= TryOpenReadOnlySubKey(hkcuBase, MicrophoneConsentPath);
+                    camKey ??= TryOpenReadOnlySubKey(hkcuBase, WebcamConsentPath);
 
                     var waitHandles = new List<WaitHandle>(3) { stopEvent };
-                    bool micArmed = ArmRegistryNotification(micKey, micChangedEvent);
-                    if (micArmed)
+                    if (ArmRegistryNotification(micKey, micChangedEvent))
                     {
                         waitHandles.Add(micChangedEvent);
                     }
 
-                    bool camArmed = ArmRegistryNotification(camKey, camChangedEvent);
-                    if (camArmed)
+                    if (ArmRegistryNotification(camKey, camChangedEvent))
                     {
                         waitHandles.Add(camChangedEvent);
                     }
 
-                    // If both keys are armed, sleep indefinitely until kernel notifies (0% CPU).
-                    // If a key hasn't been created by Windows yet, wake every 15s to check.
-                    int timeoutMs = (micArmed && camArmed) ? Timeout.Infinite : 15000;
-                    int signaled = WaitHandle.WaitAny(waitHandles.ToArray(), timeoutMs);
+                    // Instant wakeup when HKCU ConsentStore fires, plus 1.5s lightweight safety check
+                    // covering HKLM / newly created subkeys without missing transitions.
+                    int signaled = WaitHandle.WaitAny(waitHandles.ToArray(), FallbackPollIntervalMs);
 
                     if (signaled == 0 || _disposed)
                     {
                         break;
                     }
 
-                    // Short debounce so multi-value ConsentStore writes coalesce cleanly
-                    if (stopEvent.WaitOne(120))
+                    // Coalesce rapid multi-value ConsentStore writes when woken by registry notify
+                    if (signaled != WaitHandle.WaitTimeout && stopEvent.WaitOne(100))
                     {
                         break;
                     }
@@ -167,11 +166,11 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
         }
     }
 
-    private static RegistryKey? TryOpenReadOnlySubKey(string path)
+    private static RegistryKey? TryOpenReadOnlySubKey(RegistryKey root, string path)
     {
         try
         {
-            return Registry.CurrentUser.OpenSubKey(path, writable: false);
+            return root.OpenSubKey(path, writable: false);
         }
         catch
         {
@@ -204,38 +203,45 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
 
     private static PrivacyActivitySnapshot ReadCurrentSnapshot()
     {
-        var entries = new List<PrivacyConsentEntry>(8);
-        CollectEntries(MicrophoneConsentPath, PrivacyDeviceKind.Microphone, entries);
-        CollectEntries(WebcamConsentPath, PrivacyDeviceKind.Camera, entries);
+        var entries = new List<PrivacyConsentEntry>(12);
+
+        CollectHiveEntries(RegistryHive.CurrentUser, MicrophoneConsentPath, PrivacyDeviceKind.Microphone, entries);
+        CollectHiveEntries(RegistryHive.CurrentUser, WebcamConsentPath, PrivacyDeviceKind.Camera, entries);
+        CollectHiveEntries(RegistryHive.LocalMachine, MicrophoneConsentPath, PrivacyDeviceKind.Microphone, entries);
+        CollectHiveEntries(RegistryHive.LocalMachine, WebcamConsentPath, PrivacyDeviceKind.Camera, entries);
+
         return PrivacyDeviceActivityEvaluator.Evaluate(entries);
     }
 
-    private static void CollectEntries(
+    private static void CollectHiveEntries(
+        RegistryHive hive,
         string consentPath,
         PrivacyDeviceKind kind,
         List<PrivacyConsentEntry> target)
     {
         try
         {
-            using RegistryKey? root = Registry.CurrentUser.OpenSubKey(consentPath, writable: false);
+            using RegistryKey baseKey = RegistryKey.OpenBaseKey(hive, RegistryView.Registry64);
+            using RegistryKey? root = TryOpenReadOnlySubKey(baseKey, consentPath);
             if (root is null)
             {
                 return;
             }
 
-            foreach (string subKeyName in root.GetSubKeyNames())
+            string[] subKeyNames = TryGetSubKeyNames(root);
+            foreach (string subKeyName in subKeyNames)
             {
                 if (string.Equals(subKeyName, "NonPackaged", StringComparison.OrdinalIgnoreCase))
                 {
-                    using RegistryKey? nonPackaged = root.OpenSubKey(subKeyName, writable: false);
+                    using RegistryKey? nonPackaged = TryOpenReadOnlySubKey(root, subKeyName);
                     if (nonPackaged is null)
                     {
                         continue;
                     }
 
-                    foreach (string appKeyName in nonPackaged.GetSubKeyNames())
+                    foreach (string appKeyName in TryGetSubKeyNames(nonPackaged))
                     {
-                        using RegistryKey? appKey = nonPackaged.OpenSubKey(appKeyName, writable: false);
+                        using RegistryKey? appKey = TryOpenReadOnlySubKey(nonPackaged, appKeyName);
                         if (appKey is not null && TryReadUsageTimes(appKey, out long start, out long stop))
                         {
                             target.Add(new PrivacyConsentEntry(kind, appKeyName, IsNonPackaged: true, start, stop));
@@ -245,7 +251,7 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
                     continue;
                 }
 
-                using RegistryKey? packagedKey = root.OpenSubKey(subKeyName, writable: false);
+                using RegistryKey? packagedKey = TryOpenReadOnlySubKey(root, subKeyName);
                 if (packagedKey is null)
                 {
                     continue;
@@ -255,23 +261,33 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
                 {
                     target.Add(new PrivacyConsentEntry(kind, subKeyName, IsNonPackaged: false, pkgStart, pkgStop));
                 }
-                else
+
+                // Always inspect direct child subkeys too (some Windows 11 packaged apps nest active instances)
+                foreach (string childName in TryGetSubKeyNames(packagedKey))
                 {
-                    // Some packaged entries nest instance subkeys beneath the package family key
-                    foreach (string childName in packagedKey.GetSubKeyNames())
+                    using RegistryKey? childKey = TryOpenReadOnlySubKey(packagedKey, childName);
+                    if (childKey is not null && TryReadUsageTimes(childKey, out long childStart, out long childStop))
                     {
-                        using RegistryKey? childKey = packagedKey.OpenSubKey(childName, writable: false);
-                        if (childKey is not null && TryReadUsageTimes(childKey, out long childStart, out long childStop))
-                        {
-                            target.Add(new PrivacyConsentEntry(kind, subKeyName, IsNonPackaged: false, childStart, childStop));
-                        }
+                        target.Add(new PrivacyConsentEntry(kind, subKeyName, IsNonPackaged: false, childStart, childStop));
                     }
                 }
             }
         }
         catch
         {
-            // Registry read failed or unavailable — return best-effort results silently
+            // Hive unavailable or access denied — return best-effort results silently
+        }
+    }
+
+    private static string[] TryGetSubKeyNames(RegistryKey key)
+    {
+        try
+        {
+            return key.GetSubKeyNames();
+        }
+        catch
+        {
+            return Array.Empty<string>();
         }
     }
 
@@ -290,16 +306,23 @@ internal sealed class PrivacyDeviceMonitorService : IDisposable
 
     private static long ReadQword(RegistryKey key, string valueName)
     {
-        object? raw = key.GetValue(valueName);
-        return raw switch
+        try
         {
-            long l => l,
-            ulong ul => unchecked((long)ul),
-            int i => i,
-            uint ui => ui,
-            byte[] bytes when bytes.Length >= 8 => BitConverter.ToInt64(bytes, 0),
-            _ => 0L
-        };
+            object? raw = key.GetValue(valueName);
+            return raw switch
+            {
+                long l => l,
+                ulong ul => unchecked((long)ul),
+                int i => i,
+                uint ui => ui,
+                byte[] bytes when bytes.Length >= 8 => BitConverter.ToInt64(bytes, 0),
+                _ => 0L
+            };
+        }
+        catch
+        {
+            return 0L;
+        }
     }
 
     private void PublishSnapshot(PrivacyActivitySnapshot next)

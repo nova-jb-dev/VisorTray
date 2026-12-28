@@ -18,6 +18,10 @@ A lightweight, native Windows dynamic visor / top-edge HUD for **Omnisearch & Qu
 
 ## Screenshots
 
+| Omnisearch & Live Timers (`Ctrl+Alt+K`) | Mic/Cam Indicators, Device & Downloads Peeks |
+| :---: | :---: |
+| ![Omnisearch & Live Timers](docs/screenshots/visor-omnisearch.png) | ![Peeks & Privacy Indicators](docs/screenshots/visor-peeks-privacy.png) |
+
 | Compact Pill & Now Playing | Temporary File Shelf & Clipboard History |
 | :---: | :---: |
 | ![Now Playing](docs/screenshots/visor-now-playing.png) | ![File Shelf & Clipboard History](docs/screenshots/visor-shelf-clipboard.png) |

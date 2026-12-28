@@ -82,9 +82,9 @@ VisorTray is designed to be **100% local-first** with zero telemetry, zero analy
 - **Local Classic Outlook COM/MAPI + Optional `.ics` Fallback:** Shows today's schedule, highlights live & next meetings, displays a compact pill countdown (`Standup · 5m` / `Standup · Now`), and fires a brief pre-meeting peek alert.
 - **One-Click Join:** Automatically extracts **Microsoft Teams**, **Zoom**, **Google Meet**, and **Webex** meeting links.
 
-### Custom System Tray Popout & Settings
-- **Stylised Tray Popout:** Left- or right-clicking the system tray icon opens a dark rounded WPF popout anchored above the tray with live status, quick toggles, and a **⚙ Settings** button.
-- **Instant-Save `VisorTray Settings`:** Configure styles, idle mode, live shortcuts with conflict detection, privacy, modules, shelf/clipboard retention, calendar `.ics` fallback, and **Start with Windows**.
+### Custom System Tray Popout, User Guide & Settings
+- **Stylised Tray Popout:** Left- or right-clicking the system tray icon opens a dark rounded WPF popout anchored above the tray with live status, **Expand / Collapse**, **Open Clipboard History**, **Open Omnisearch**, quick toggles, a **`?` User Guide** button, a **⚙ Settings** button, and a live update download banner (plus a pulsing green ring around the pill dot when a newer release drops).
+- **Instant-Save `VisorTray Settings`:** Configure styles, idle mode, live shortcuts with conflict detection (suspending active hotkeys during capture), privacy, modules, shelf/clipboard retention, default web search engine, calendar `.ics` fallback, and **Start with Windows**.
 
 ---
 
@@ -111,6 +111,7 @@ All settings save automatically to `%APPDATA%\VisorTray\settings.json`:
 | | Reduce Motion | `Off` | Disables spring animations and waveform motion |
 | | Auto-Hide in Fullscreen | `On` | Hides visor during fullscreen video/games |
 | | Start with Windows | `Off` *(On via installer task)* | Registers `VisorTray.exe --startup` in Windows Startup Apps |
+| | Check for Updates | `On` | Checks GitHub Releases on launch & tray open; shows pulsing green ring on pill dot |
 | **Shortcuts** | Toggle Visor | `Ctrl+Alt+Space` | Global toggle hotkey (live capture with conflict detection) |
 | | Open Clipboard History | `Ctrl+Alt+V` | Global clipboard hotkey |
 | | Open Omnisearch | `Ctrl+Alt+K` | Global launcher & quick actions hotkey |

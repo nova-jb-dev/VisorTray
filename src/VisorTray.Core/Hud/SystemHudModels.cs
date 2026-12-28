@@ -4,7 +4,8 @@ public enum VisorHudKind
 {
     None,
     Volume,
-    Power
+    Power,
+    MeetingAlert
 }
 
 public readonly record struct VolumeHudSnapshot(float LevelScalar, bool IsMuted)

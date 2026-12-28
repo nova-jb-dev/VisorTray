@@ -187,7 +187,7 @@
                             </Button>
                         </StackPanel>
 
-                        <!-- Transient Volume / Charging HUD overlay (replaces header during 1.5s volume / power peek) -->
+                        <!-- Transient Volume / Charging / Pre-Meeting Alert HUD overlay -->
                         <Grid x:Name="HudPeekOverlay"
                               Grid.ColumnSpan="3"
                               Visibility="Collapsed"
@@ -196,6 +196,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
@@ -209,6 +210,8 @@
                             <TextBlock x:Name="HudTitleText"
                                        Grid.Column="1"
                                        Text="Volume"
+                                       MaxWidth="165"
+                                       TextTrimming="CharacterEllipsis"
                                        FontFamily="Segoe UI Variable Text, Segoe UI"
                                        FontSize="11.5"
                                        FontWeight="SemiBold"
@@ -242,6 +245,18 @@
                                        Foreground="{StaticResource VisorTextSecondaryBrush}"
                                        VerticalAlignment="Center"
                                        Margin="10,0,0,0" />
+
+                            <Button x:Name="HudActionButton"
+                                    Grid.Column="4"
+                                    Visibility="Collapsed"
+                                    Content="Join"
+                                    Style="{StaticResource VisorPillChipButtonStyle}"
+                                    Background="#3338BDF8"
+                                    Foreground="{StaticResource VisorAccentBrush}"
+                                    Padding="9,3"
+                                    Margin="8,0,0,0"
+                                    FontWeight="SemiBold"
+                                    Click="HudActionButton_Click" />
                         </Grid>
                     </Grid>
 
@@ -839,33 +854,95 @@
                                 </Grid>
                             </Border>
 
-                            <!-- TAB 3: Placeholder card for Stage 6 -->
-                            <Border x:Name="PlaceholderCard"
+                            <!-- TAB 3: OUTLOOK CALENDAR ("Today / Next Meeting") -->
+                            <Border x:Name="CalendarCard"
                                     Visibility="Collapsed"
                                     Background="{StaticResource VisorCardBrush}"
                                     BorderBrush="{StaticResource VisorSubtleBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="12"
-                                    Padding="14,12">
+                                    Padding="12,9">
                                 <Grid>
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
-                                    <TextBlock x:Name="TabTitleText"
-                                               Grid.Row="0"
-                                               Text="Clipboard History"
-                                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                                               FontSize="13"
-                                               FontWeight="SemiBold"
-                                               Foreground="{StaticResource VisorTextPrimaryBrush}" />
-                                    <TextBlock x:Name="TabDescriptionText"
-                                               Grid.Row="1"
-                                               Margin="0,4,0,0"
-                                               TextWrapping="Wrap"
-                                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                                               FontSize="11.5"
-                                               Foreground="{StaticResource VisorTextSecondaryBrush}" />
+
+                                    <!-- Calendar header row -->
+                                    <Grid Grid.Row="0" Margin="0,0,0,7">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock x:Name="CalendarDateHeaderText"
+                                                       Text="Today"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border x:Name="CalendarProviderBadge"
+                                                    Background="#2238BDF8"
+                                                    CornerRadius="6"
+                                                    Padding="6,1.5"
+                                                    Margin="8,0,0,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="CalendarProviderBadgeText"
+                                                           Text="Classic Outlook"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="9.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource VisorAccentBrush}" />
+                                            </Border>
+                                        </StackPanel>
+
+                                        <Button x:Name="CalendarRefreshButton"
+                                                Grid.Column="1"
+                                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                                Padding="8,3"
+                                                FontSize="10.5"
+                                                Content="↻ Refresh"
+                                                ToolTip="Refresh today's calendar"
+                                                Click="CalendarRefreshButton_Click" />
+                                    </Grid>
+
+                                    <!-- Empty / Outlook closed state -->
+                                    <Border x:Name="CalendarEmptyState"
+                                            Grid.Row="1"
+                                            BorderBrush="#1AFFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Background="#08FFFFFF"
+                                            Padding="12">
+                                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                            <TextBlock x:Name="CalendarEmptyTitle"
+                                                       Text="Checking Classic Outlook…"
+                                                       HorizontalAlignment="Center"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                            <TextBlock x:Name="CalendarEmptySubtitle"
+                                                       Text="100% local Classic Outlook COM/MAPI · Zero network calls"
+                                                       Margin="0,4,0,0"
+                                                       HorizontalAlignment="Center"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Today's meetings list -->
+                                    <ScrollViewer x:Name="CalendarItemsScroller"
+                                                  Grid.Row="1"
+                                                  Visibility="Collapsed"
+                                                  VerticalScrollBarVisibility="Auto">
+                                        <StackPanel x:Name="CalendarItemsPanel" />
+                                    </ScrollViewer>
                                 </Grid>
                             </Border>
 

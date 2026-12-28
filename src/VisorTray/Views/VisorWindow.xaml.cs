@@ -10,6 +10,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using VisorTray.Core.Abstractions;
+using VisorTray.Core.Calendar;
 using VisorTray.Core.Clipboard;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
@@ -64,6 +65,8 @@ public partial class VisorWindow : Window
     private string? _shelfStatusFlash;
     private nint _lastExternalForegroundHwnd;
     private ClipboardMonitorService? _clipboardService;
+    private CalendarCoordinatorService? _calendarService;
+    private Uri? _activeHudActionUrl;
 
     private VisorSettings _settings;
     private HwndSource? _hwndSource;
@@ -231,6 +234,11 @@ public partial class VisorWindow : Window
         _ = RefreshShelfAsync();
         _ = RefreshClipboardAsync();
 
+        _calendarService = new CalendarCoordinatorService();
+        _calendarService.CalendarUpdated += (_, _) => Dispatcher.BeginInvoke(OnCalendarUpdated);
+        _calendarService.PreMeetingAlertTriggered += (_, ev) => Dispatcher.BeginInvoke(() => ShowMeetingAlertHud(ev));
+        _calendarService.Configure(_settings, refreshImmediately: true);
+
         AnchorToPrimaryMonitor();
         UpdateCachedPillScreenRect();
     }
@@ -248,6 +256,11 @@ public partial class VisorWindow : Window
             _settings.ClipboardRetentionDays != updated.ClipboardRetentionDays;
         bool privacyChanged = _settings.PrivacyMode != updated.PrivacyMode;
         bool shelfRetentionChanged = _settings.ShelfRetentionHours != updated.ShelfRetentionHours;
+        bool calendarChanged =
+            _settings.EnableCalendar != updated.EnableCalendar ||
+            _settings.CalendarProvider != updated.CalendarProvider ||
+            !string.Equals(_settings.IcsSourcePathOrUrl, updated.IcsSourcePathOrUrl, StringComparison.OrdinalIgnoreCase) ||
+            _settings.PreMeetingAlertMinutes != updated.PreMeetingAlertMinutes;
 
         _settings = updated.Clone();
 
@@ -290,6 +303,12 @@ public partial class VisorWindow : Window
         {
             _ = PruneShelfIfConfiguredAsync();
             RenderShelfUi();
+        }
+
+        if (calendarChanged)
+        {
+            _calendarService?.Configure(_settings, refreshImmediately: true);
+            RenderCalendarUi();
         }
 
         _stateMachine.SetIdleMode(_settings.IdleMode);
@@ -426,11 +445,16 @@ public partial class VisorWindow : Window
             CaptureExternalForegroundWindow();
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
+            _activeHudActionUrl = null;
             RefreshAudioUi();
             UpdateTimelineUi();
             if (_activeTabIndex == 2)
             {
                 _ = RefreshClipboardAsync();
+            }
+            else if (_activeTabIndex == 3)
+            {
+                RenderCalendarUi();
             }
         }
         else
@@ -713,15 +737,39 @@ public partial class VisorWindow : Window
             }
             else
             {
-                HeaderPrimaryText.Text = "VisorTray";
-                if (_settings.EnableFileShelf && _shelfItems.Count > 0)
+                string? meetingBadge = _settings.EnableCalendar ? _calendarService?.Summary.CompactBadgeText : null;
+                bool meetingOngoing = _settings.EnableCalendar && (_calendarService?.Summary.IsHighlightOngoing ?? false);
+
+                if (!string.IsNullOrWhiteSpace(meetingBadge))
                 {
-                    StatusBadgeText.Text = $"📎 {_shelfItems.Count}";
+                    HeaderPrimaryText.Text = meetingBadge;
+                    AccentDot.Fill = meetingOngoing
+                        ? ParseBrush("#22C55E", "#22C55E")
+                        : ParseBrush("#38BDF8", "#38BDF8");
+                    StatusBadgeText.Text = meetingOngoing ? "LIVE" : "CAL";
+                    StatusBadge.Background = meetingOngoing
+                        ? ParseSoftBrush("#22C55E", 0x26)
+                        : (Brush)FindResource("VisorAccentSoftBrush");
+                    StatusBadgeText.Foreground = meetingOngoing
+                        ? ParseBrush("#22C55E", "#22C55E")
+                        : (Brush)FindResource("VisorAccentBrush");
                 }
                 else
                 {
-                    StatusBadgeText.Text = "v0.1";
+                    HeaderPrimaryText.Text = "VisorTray";
+                    AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
+                    StatusBadge.Background = (Brush)FindResource("VisorAccentSoftBrush");
+                    StatusBadgeText.Foreground = (Brush)FindResource("VisorAccentBrush");
+                    if (_settings.EnableFileShelf && _shelfItems.Count > 0)
+                    {
+                        StatusBadgeText.Text = $"📎 {_shelfItems.Count}";
+                    }
+                    else
+                    {
+                        StatusBadgeText.Text = "v0.1";
+                    }
                 }
+
                 StatusBadge.Visibility = Visibility.Visible;
                 CollapseButton.Visibility = Visibility.Collapsed;
             }
@@ -910,9 +958,12 @@ public partial class VisorWindow : Window
     {
         bool wasAlreadyVolumeHud = _activeHudKind == VisorHudKind.Volume;
         _activeHudKind = VisorHudKind.Volume;
+        _activeHudActionUrl = null;
 
         HudGlyphText.Text = snapshot.Glyph;
         HudTitleText.Text = "Volume";
+        HudBarTrack.Visibility = Visibility.Visible;
+        HudActionButton.Visibility = Visibility.Collapsed;
         HudValueText.Text = snapshot.Label;
         HudBarFill.Background = snapshot.IsMuted
             ? ParseBrush("#64748B", "#64748B")
@@ -971,9 +1022,12 @@ public partial class VisorWindow : Window
     private void ShowPowerHud(PowerPeekNotification peek)
     {
         _activeHudKind = VisorHudKind.Power;
+        _activeHudActionUrl = null;
 
         HudGlyphText.Text = peek.Glyph;
         HudTitleText.Text = peek.Title;
+        HudBarTrack.Visibility = Visibility.Visible;
+        HudActionButton.Visibility = Visibility.Collapsed;
         HudValueText.Text = $"{peek.BatteryPercent}%";
         HudBarFill.Background = ParseBrush(peek.AccentHex, "#22C55E");
         _hudFillSpring.SnapTo(peek.BatteryPercent / 100.0);
@@ -1285,7 +1339,8 @@ public partial class VisorWindow : Window
         if (_stateMachine.IsPinnedExpanded &&
             (OutputDeviceOverlay.Visibility == Visibility.Visible ||
              (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver) ||
-             (_activeTabIndex == 2 && ClipboardItemsScroller.IsMouseOver)))
+             (_activeTabIndex == 2 && ClipboardItemsScroller.IsMouseOver) ||
+             (_activeTabIndex == 3 && CalendarItemsScroller.IsMouseOver)))
         {
             return;
         }
@@ -2309,6 +2364,301 @@ public partial class VisorWindow : Window
         return $"{(int)age.TotalDays}d ago";
     }
 
+    // -------------------------------------------------------------------------
+    // Stage 6: Outlook Calendar Integration (Today / Next Meeting / 1-Click Join)
+    // -------------------------------------------------------------------------
+
+    private void OnCalendarUpdated()
+    {
+        RenderCalendarUi();
+        UpdateChromeForState(_stateMachine.CurrentState);
+    }
+
+    private void ShowMeetingAlertHud(CalendarEvent meeting)
+    {
+        if (_stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        _activeHudKind = VisorHudKind.MeetingAlert;
+        _activeHudActionUrl = meeting.JoinUrl;
+
+        TimeSpan until = meeting.StartLocal - DateTimeOffset.Now;
+        string countdown = CalendarScheduleEvaluator.FormatCountdownShort(until);
+
+        HudGlyphText.Text = "📅";
+        HudTitleText.Text = meeting.Subject;
+        HudBarTrack.Visibility = Visibility.Collapsed;
+        HudValueText.Text = until <= TimeSpan.Zero ? "Now" : $"in {countdown}";
+
+        if (meeting.JoinUrl is not null)
+        {
+            var (label, accentHex) = CalendarScheduleEvaluator.GetPlatformDisplay(meeting.Platform);
+            HudActionButton.Content = $"Join {label}";
+            HudActionButton.Background = ParseSoftBrush(accentHex, 0x38);
+            HudActionButton.Foreground = ParseBrush(accentHex, "#38BDF8");
+            HudActionButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            HudActionButton.Visibility = Visibility.Collapsed;
+        }
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(5000);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private void HudActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activeHudActionUrl is not null)
+        {
+            OpenMeetingUrl(_activeHudActionUrl);
+        }
+
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+        _activeHudActionUrl = null;
+        _stateMachine.SetTransientPeek(false);
+        UpdateChromeForState(_stateMachine.CurrentState);
+        e.Handled = true;
+    }
+
+    private void CalendarRefreshButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_calendarService is not null)
+        {
+            CalendarProviderBadgeText.Text = "Refreshing…";
+            _ = _calendarService.RefreshNowAsync();
+        }
+    }
+
+    private void RenderCalendarUi()
+    {
+        CalendarDateHeaderText.Text = DateTime.Now.ToString("ddd, dd MMM");
+        CalendarItemsPanel.Children.Clear();
+
+        if (_calendarService is null)
+        {
+            return;
+        }
+
+        bool available = _calendarService.IsProviderAvailable;
+        string providerLabel = _calendarService.ActiveProviderLabel;
+
+        CalendarProviderBadgeText.Text = providerLabel;
+        if (available)
+        {
+            CalendarProviderBadge.Background = ParseSoftBrush("#22C55E", 0x24);
+            CalendarProviderBadgeText.Foreground = ParseBrush("#22C55E", "#22C55E");
+        }
+        else
+        {
+            CalendarProviderBadge.Background = ParseSoftBrush("#F59E0B", 0x24);
+            CalendarProviderBadgeText.Foreground = ParseBrush("#FBBF24", "#FBBF24");
+        }
+
+        var events = _calendarService.TodayEvents;
+        DateTimeOffset now = DateTimeOffset.Now;
+        int upcomingCount = events.Count(e => e.IsAllDay || e.EndLocal > now);
+        TabCalendar.Content = upcomingCount > 0 ? $"Calendar ({upcomingCount})" : "Calendar";
+
+        if (events.Count == 0)
+        {
+            CalendarItemsScroller.Visibility = Visibility.Collapsed;
+            CalendarEmptyState.Visibility = Visibility.Visible;
+
+            if (!_settings.EnableCalendar || _settings.CalendarProvider == CalendarProviderMode.Disabled)
+            {
+                CalendarEmptyTitle.Text = "Calendar is turned off";
+                CalendarEmptySubtitle.Text = "Enable Calendar Integration from the system tray menu.";
+            }
+            else if (!available)
+            {
+                CalendarEmptyTitle.Text = _calendarService.StatusMessage;
+                CalendarEmptySubtitle.Text = "Open Classic Outlook desktop to load today's schedule locally (zero network calls), or configure a local .ics file in settings.json.";
+            }
+            else
+            {
+                CalendarEmptyTitle.Text = "All clear for today";
+                CalendarEmptySubtitle.Text = "No meetings scheduled on your calendar for the rest of today.";
+            }
+
+            return;
+        }
+
+        CalendarEmptyState.Visibility = Visibility.Collapsed;
+        CalendarItemsScroller.Visibility = Visibility.Visible;
+
+        var ongoing = _calendarService.Summary.OngoingEvent;
+        var next = _calendarService.Summary.NextUpcomingEvent;
+
+        // Show ongoing & upcoming first, then earlier completed events dimmed below
+        var ordered = events
+            .OrderBy(e => (!e.IsAllDay && e.EndLocal <= now) ? 1 : 0)
+            .ThenBy(e => e.IsAllDay ? 0 : 1)
+            .ThenBy(e => e.StartLocal)
+            .ToList();
+
+        foreach (var ev in ordered)
+        {
+            bool isOngoing = ongoing is not null && ev.Id == ongoing.Id && ev.StartLocal == ongoing.StartLocal;
+            bool isNext = !isOngoing && next is not null && ev.Id == next.Id && ev.StartLocal == next.StartLocal;
+            bool isPast = !ev.IsAllDay && ev.EndLocal <= now;
+
+            CalendarItemsPanel.Children.Add(BuildCalendarEventRow(ev, now, isOngoing, isNext, isPast));
+        }
+    }
+
+    private UIElement BuildCalendarEventRow(
+        CalendarEvent ev,
+        DateTimeOffset now,
+        bool isOngoing,
+        bool isNext,
+        bool isPast)
+    {
+        Brush rowBg = isOngoing
+            ? ParseSoftBrush("#22C55E", 0x1A)
+            : isNext
+                ? ParseSoftBrush("#38BDF8", 0x16)
+                : ParseSoftBrush("#FFFFFF", 0x0A);
+
+        Brush rowBorder = isOngoing
+            ? ParseSoftBrush("#22C55E", 0x55)
+            : isNext
+                ? ParseSoftBrush("#38BDF8", 0x44)
+                : ParseSoftBrush("#FFFFFF", 0x12);
+
+        var card = new Border
+        {
+            Background = rowBg,
+            BorderBrush = rowBorder,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(9),
+            Padding = new Thickness(9, 6, 8, 6),
+            Margin = new Thickness(0, 0, 0, 5),
+            Opacity = isPast ? 0.45 : 1.0
+        };
+
+        var grid = new Grid();
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(82) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var timeStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        timeStack.Children.Add(new TextBlock
+        {
+            Text = CalendarScheduleEvaluator.FormatEventTimeRange(ev),
+            FontFamily = new System.Windows.Media.FontFamily("Consolas, Segoe UI"),
+            FontSize = 10,
+            FontWeight = isOngoing || isNext ? FontWeights.SemiBold : FontWeights.Normal,
+            Foreground = isOngoing
+                ? ParseBrush("#22C55E", "#22C55E")
+                : isNext
+                    ? (Brush)FindResource("VisorAccentBrush")
+                    : (Brush)FindResource("VisorTextSecondaryBrush")
+        });
+
+        if (isOngoing)
+        {
+            timeStack.Children.Add(new TextBlock
+            {
+                Text = "● Live now",
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = ParseBrush("#22C55E", "#22C55E")
+            });
+        }
+        else if (isNext)
+        {
+            timeStack.Children.Add(new TextBlock
+            {
+                Text = $"in {CalendarScheduleEvaluator.FormatCountdownShort(ev.StartLocal - now)}",
+                FontSize = 9.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)FindResource("VisorAccentBrush")
+            });
+        }
+
+        Grid.SetColumn(timeStack, 0);
+
+        var infoStack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = ev.Subject,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = 11.5,
+            FontWeight = FontWeights.SemiBold,
+            Foreground = (Brush)FindResource("VisorTextPrimaryBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+
+        string subLine = !string.IsNullOrWhiteSpace(ev.Location)
+            ? ev.Location
+            : (ev.Platform != MeetingPlatform.None ? CalendarScheduleEvaluator.GetPlatformDisplay(ev.Platform).Label : "Outlook Calendar");
+
+        infoStack.Children.Add(new TextBlock
+        {
+            Text = subLine,
+            FontFamily = new System.Windows.Media.FontFamily("Segoe UI Variable Text, Segoe UI"),
+            FontSize = 10,
+            Foreground = (Brush)FindResource("VisorTextMutedBrush"),
+            TextTrimming = TextTrimming.CharacterEllipsis
+        });
+        Grid.SetColumn(infoStack, 1);
+
+        if (ev.JoinUrl is not null)
+        {
+            var (platformLabel, accentHex) = CalendarScheduleEvaluator.GetPlatformDisplay(ev.Platform);
+            var joinBtn = new Button
+            {
+                Content = $"Join {platformLabel}",
+                Style = (Style)FindResource("VisorPillChipButtonStyle"),
+                Background = ParseSoftBrush(accentHex, 0x33),
+                Foreground = ParseBrush(accentHex, "#38BDF8"),
+                Padding = new Thickness(9, 4, 9, 4),
+                FontSize = 10.5,
+                FontWeight = FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center,
+                ToolTip = ev.JoinUrl.AbsoluteUri
+            };
+            Uri targetUri = ev.JoinUrl;
+            joinBtn.Click += (_, e) =>
+            {
+                e.Handled = true;
+                OpenMeetingUrl(targetUri);
+            };
+            Grid.SetColumn(joinBtn, 2);
+            grid.Children.Add(joinBtn);
+        }
+
+        grid.Children.Add(timeStack);
+        grid.Children.Add(infoStack);
+        card.Child = grid;
+        return card;
+    }
+
+    private static void OpenMeetingUrl(Uri url)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = url.AbsoluteUri,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Calendar.Join", ex);
+        }
+    }
+
     private void TabButton_Click(object sender, RoutedEventArgs e)
     {
         if (sender is Button btn && int.TryParse(btn.Tag?.ToString(), out int index))
@@ -2339,7 +2689,7 @@ public partial class VisorWindow : Window
             NowPlayingCard.Visibility = Visibility.Visible;
             FileShelfCard.Visibility = Visibility.Collapsed;
             ClipboardCard.Visibility = Visibility.Collapsed;
-            PlaceholderCard.Visibility = Visibility.Collapsed;
+            CalendarCard.Visibility = Visibility.Collapsed;
             RefreshAudioUi();
             UpdateTimelineUi();
         }
@@ -2348,7 +2698,7 @@ public partial class VisorWindow : Window
             NowPlayingCard.Visibility = Visibility.Collapsed;
             FileShelfCard.Visibility = Visibility.Visible;
             ClipboardCard.Visibility = Visibility.Collapsed;
-            PlaceholderCard.Visibility = Visibility.Collapsed;
+            CalendarCard.Visibility = Visibility.Collapsed;
             RenderShelfUi();
         }
         else if (_activeTabIndex == 2)
@@ -2356,7 +2706,7 @@ public partial class VisorWindow : Window
             NowPlayingCard.Visibility = Visibility.Collapsed;
             FileShelfCard.Visibility = Visibility.Collapsed;
             ClipboardCard.Visibility = Visibility.Visible;
-            PlaceholderCard.Visibility = Visibility.Collapsed;
+            CalendarCard.Visibility = Visibility.Collapsed;
             _ = RefreshClipboardAsync();
         }
         else
@@ -2364,9 +2714,8 @@ public partial class VisorWindow : Window
             NowPlayingCard.Visibility = Visibility.Collapsed;
             FileShelfCard.Visibility = Visibility.Collapsed;
             ClipboardCard.Visibility = Visibility.Collapsed;
-            PlaceholderCard.Visibility = Visibility.Visible;
-            TabTitleText.Text = "Outlook Calendar";
-            TabDescriptionText.Text = "Stage 6 will read today's meetings locally from Classic Outlook (zero network calls) with countdown badges and one-click Join links.";
+            CalendarCard.Visibility = Visibility.Visible;
+            RenderCalendarUi();
         }
 
         SyncMediaTimers();
@@ -2385,6 +2734,9 @@ public partial class VisorWindow : Window
 
         _clipboardService?.Dispose();
         _clipboardService = null;
+
+        _calendarService?.Dispose();
+        _calendarService = null;
 
         _dismissHookService?.Dispose();
         _dismissHookService = null;

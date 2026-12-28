@@ -31,6 +31,7 @@ public partial class App : Application
     private System.Windows.Forms.ToolStripMenuItem? _chargingPeekItem;
     private System.Windows.Forms.ToolStripMenuItem? _fileShelfItem;
     private System.Windows.Forms.ToolStripMenuItem? _clipboardHistoryItem;
+    private System.Windows.Forms.ToolStripMenuItem? _calendarItem;
     private System.Windows.Forms.ToolStripMenuItem? _shelfRetOffItem;
     private System.Windows.Forms.ToolStripMenuItem? _shelfRet5hItem;
     private System.Windows.Forms.ToolStripMenuItem? _shelfRet1dItem;
@@ -138,6 +139,7 @@ public partial class App : Application
         _chargingPeekItem = new System.Windows.Forms.ToolStripMenuItem("Charging / Battery Peek", null, (_, _) => UpdateSettings(s => s.EnableChargingPeek = !s.EnableChargingPeek));
         _fileShelfItem = new System.Windows.Forms.ToolStripMenuItem("Temporary File Shelf", null, (_, _) => UpdateSettings(s => s.EnableFileShelf = !s.EnableFileShelf));
         _clipboardHistoryItem = new System.Windows.Forms.ToolStripMenuItem("Clipboard History", null, (_, _) => UpdateSettings(s => s.EnableClipboardHistory = !s.EnableClipboardHistory));
+        _calendarItem = new System.Windows.Forms.ToolStripMenuItem("Outlook Calendar", null, (_, _) => UpdateSettings(s => s.EnableCalendar = !s.EnableCalendar));
 
         var shelfRetMenu = new System.Windows.Forms.ToolStripMenuItem("File Shelf Auto-Remove");
         _shelfRetOffItem = new System.Windows.Forms.ToolStripMenuItem("Off (Manual only)", null, (_, _) => UpdateSettings(s => s.ShelfRetentionHours = 0));
@@ -165,6 +167,7 @@ public partial class App : Application
         menu.Items.Add(shelfRetMenu);
         menu.Items.Add(_clipboardHistoryItem);
         menu.Items.Add(clipRetMenu);
+        menu.Items.Add(_calendarItem);
 
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("⚙  VisorTray Settings (Stage 7)", null, (_, _) => OpenSettingsFolder());
@@ -218,6 +221,7 @@ public partial class App : Application
         if (_chargingPeekItem is not null) _chargingPeekItem.Checked = _settings.EnableChargingPeek;
         if (_fileShelfItem is not null) _fileShelfItem.Checked = _settings.EnableFileShelf;
         if (_clipboardHistoryItem is not null) _clipboardHistoryItem.Checked = _settings.EnableClipboardHistory;
+        if (_calendarItem is not null) _calendarItem.Checked = _settings.EnableCalendar;
         if (_shelfRetOffItem is not null) _shelfRetOffItem.Checked = _settings.ShelfRetentionHours == 0;
         if (_shelfRet5hItem is not null) _shelfRet5hItem.Checked = _settings.ShelfRetentionHours == 5;
         if (_shelfRet1dItem is not null) _shelfRet1dItem.Checked = _settings.ShelfRetentionHours == 24;

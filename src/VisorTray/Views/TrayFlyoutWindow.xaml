@@ -51,7 +51,7 @@
                                FontWeight="SemiBold"
                                Foreground="{StaticResource VisorTextPrimaryBrush}" />
                     <TextBlock x:Name="StatusLineText"
-                               Text="v0.1.0-beta · Ready"
+                               Text="v0.1.0 · Ready"
                                FontFamily="Segoe UI Variable Text, Segoe UI"
                                FontSize="10.5"
                                Foreground="{StaticResource VisorTextMutedBrush}"

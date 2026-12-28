@@ -48,6 +48,7 @@ public sealed class VisorSettings
     public bool EnableNowPlaying { get; set; } = true;
     public bool EnableVolumeHud { get; set; } = true;
     public bool EnableChargingPeek { get; set; } = true;
+    public bool EnableDeviceConnectedPeek { get; set; } = true;
     public bool EnableMediaPrivacyIndicators { get; set; } = true;
     public bool EnableFileShelf { get; set; } = true;
     public bool EnableDownloadsWatcher { get; set; } = true;

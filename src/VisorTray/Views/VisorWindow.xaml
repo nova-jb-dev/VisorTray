@@ -64,11 +64,20 @@
                           Grid.Row="0"
                           MinHeight="34"
                           Margin="11,0,11,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                        <!-- Normal header layer (animated on right edge for media vacuum enter/exit) -->
+                        <Grid x:Name="NormalHeaderLayer"
+                              RenderTransformOrigin="1,0.5">
+                            <Grid.RenderTransform>
+                                <TransformGroup>
+                                    <ScaleTransform x:Name="HeaderMediaScale" ScaleX="1" ScaleY="1" />
+                                    <TranslateTransform x:Name="HeaderMediaTranslate" X="0" Y="0" />
+                                </TransformGroup>
+                            </Grid.RenderTransform>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
 
                         <!-- Left visual: status dot(s) (switches green for cam / orange for mic) or album artwork thumbnail -->
                         <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
@@ -234,10 +243,10 @@
                                            HorizontalAlignment="Center" />
                             </Button>
                         </StackPanel>
+                        </Grid>
 
-                        <!-- Transient Volume / Charging / Pre-Meeting Alert HUD overlay -->
+                        <!-- Transient Volume / Charging / Pre-Meeting / Device Connected HUD overlay -->
                         <Grid x:Name="HudPeekOverlay"
-                              Grid.ColumnSpan="3"
                               Visibility="Collapsed"
                               VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
@@ -305,6 +314,84 @@
                                     Margin="8,0,0,0"
                                     FontWeight="SemiBold"
                                     Click="HudActionButton_Click" />
+                        </Grid>
+
+                        <!-- Transient Downloads Watcher Auto-Shelf Peek (Add to Shelf / Copy / Open) -->
+                        <Grid x:Name="DownloadPeekOverlay"
+                              Visibility="Collapsed"
+                              VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="26"
+                                    Height="26"
+                                    CornerRadius="7"
+                                    Background="#1E38BDF8"
+                                    BorderBrush="#3338BDF8"
+                                    BorderThickness="1"
+                                    Margin="0,0,9,0"
+                                    VerticalAlignment="Center"
+                                    ClipToBounds="True">
+                                <Grid>
+                                    <TextBlock x:Name="DownloadPeekIconFallback"
+                                               Text="📥"
+                                               FontSize="12"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center" />
+                                    <Image x:Name="DownloadPeekIconImage"
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock x:Name="DownloadPeekFileNameText"
+                                           Text="download.pdf"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="DownloadPeekMetaText"
+                                           Text="Downloaded · 1.2 MB"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="9.5"
+                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <StackPanel x:Name="DownloadPeekButtonsPanel"
+                                        Grid.Column="2"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="DownloadAddToShelfButton"
+                                        Content="Add to Shelf"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Background="#2A38BDF8"
+                                        Foreground="{StaticResource VisorAccentBrush}"
+                                        Padding="8,3.5"
+                                        Margin="0,0,4,0"
+                                        FontSize="10"
+                                        FontWeight="SemiBold"
+                                        Click="DownloadAddToShelfButton_Click" />
+                                <Button x:Name="DownloadCopyButton"
+                                        Content="Copy"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="8,3.5"
+                                        Margin="0,0,4,0"
+                                        FontSize="10"
+                                        Click="DownloadCopyButton_Click" />
+                                <Button x:Name="DownloadOpenButton"
+                                        Content="Open"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="8,3.5"
+                                        FontSize="10"
+                                        Click="DownloadOpenButton_Click" />
+                            </StackPanel>
                         </Grid>
                     </Grid>
 

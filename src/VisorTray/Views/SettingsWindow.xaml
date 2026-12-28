@@ -669,6 +669,18 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Device Connected Peek" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Brief heads-up when headphones, mics, or USB gear connect" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="EnableDeviceConnectedPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
                                     <TextBlock Text="Mic &amp; Webcam Active Indicator" Style="{StaticResource SettingLabelStyle}" />
                                     <TextBlock Text="Subtle pill indicator when apps use your mic or camera" Style="{StaticResource SettingSubLabelStyle}" />
                                 </StackPanel>
@@ -684,6 +696,18 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.Column="0" Text="Temporary File Shelf" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
                                 <CheckBox x:Name="EnableFileShelfCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Downloads Watcher Peek" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Peek newly downloaded files with Add to Shelf, Copy, or Open" Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <CheckBox x:Name="EnableDownloadsWatcherCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>
 
                             <Grid Margin="0,0,0,12">

@@ -158,8 +158,10 @@ public partial class SettingsWindow : Window
             EnableNowPlayingCheck.IsChecked = s.EnableNowPlaying;
             EnableVolumeHudCheck.IsChecked = s.EnableVolumeHud;
             EnableChargingPeekCheck.IsChecked = s.EnableChargingPeek;
+            EnableDeviceConnectedPeekCheck.IsChecked = s.EnableDeviceConnectedPeek;
             EnableMediaPrivacyIndicatorsCheck.IsChecked = s.EnableMediaPrivacyIndicators;
             EnableFileShelfCheck.IsChecked = s.EnableFileShelf;
+            EnableDownloadsWatcherCheck.IsChecked = s.EnableDownloadsWatcher;
             SelectComboByTag(ShelfRetentionCombo, s.ShelfRetentionHours.ToString());
 
             EnableClipboardCheck.IsChecked = s.EnableClipboardHistory;
@@ -250,8 +252,10 @@ public partial class SettingsWindow : Window
             s.EnableNowPlaying = EnableNowPlayingCheck.IsChecked == true;
             s.EnableVolumeHud = EnableVolumeHudCheck.IsChecked == true;
             s.EnableChargingPeek = EnableChargingPeekCheck.IsChecked == true;
+            s.EnableDeviceConnectedPeek = EnableDeviceConnectedPeekCheck.IsChecked == true;
             s.EnableMediaPrivacyIndicators = EnableMediaPrivacyIndicatorsCheck.IsChecked == true;
             s.EnableFileShelf = EnableFileShelfCheck.IsChecked == true;
+            s.EnableDownloadsWatcher = EnableDownloadsWatcherCheck.IsChecked == true;
             if (int.TryParse(GetSelectedTag(ShelfRetentionCombo), out int shelfHours))
             {
                 s.ShelfRetentionHours = shelfHours;

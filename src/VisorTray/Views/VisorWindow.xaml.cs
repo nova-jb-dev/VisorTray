@@ -6,12 +6,14 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using VisorTray.Core.Abstractions;
 using VisorTray.Core.Calendar;
 using VisorTray.Core.Clipboard;
+using VisorTray.Core.Downloads;
 using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
 using VisorTray.Core.Physics;
@@ -96,8 +98,19 @@ public partial class VisorWindow : Window
     private MediaSessionService? _mediaService;
     private CoreAudioService? _audioService;
     private PrivacyDeviceMonitorService? _privacyMonitorService;
+    private DownloadsWatcherService? _downloadsWatcherService;
+    private DeviceConnectionMonitorService? _deviceMonitorService;
     private PrivacyActivitySnapshot _privacyActivity = PrivacyActivitySnapshot.Empty;
     private AudioDeviceOverlayMode _audioOverlayMode = AudioDeviceOverlayMode.None;
+    private CompletedDownloadInfo? _activeDownloadPeek;
+
+    private bool _hadActiveMediaSession;
+    private MediaSessionSnapshot? _lastActiveMediaSnapshot;
+    private BitmapImage? _lastActiveMediaArtwork;
+    private MediaSessionSnapshot? _exitingMediaSnapshot;
+    private BitmapImage? _exitingMediaArtwork;
+    private bool _isMediaExiting;
+    private int _mediaTransitionToken;
 
     private string? _lastRenderedArtKey;
     private BitmapImage? _cachedArtworkImage;
@@ -134,9 +147,19 @@ public partial class VisorWindow : Window
         };
         _transientPeekTimer.Tick += (_, _) =>
         {
+            // Keep Download Peek alive while the user is hovering over its action buttons
+            if (_activeHudKind == VisorHudKind.DownloadPeek && PillSurface.IsMouseOver)
+            {
+                _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2000);
+                return;
+            }
+
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
+            _activeHudActionUrl = null;
+            _activeDownloadPeek = null;
             _stateMachine.SetTransientPeek(false);
+            UpdateTargetAndAnimate();
             UpdateChromeForState(_stateMachine.CurrentState);
             SyncMediaTimers();
         };
@@ -203,6 +226,10 @@ public partial class VisorWindow : Window
             _clipboardService = new ClipboardMonitorService(_clipboardStore, Dispatcher);
             _clipboardService.HistoryChanged += (_, _) => Dispatcher.BeginInvoke(() => _ = RefreshClipboardAsync());
             _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardRetentionHours);
+
+            _deviceMonitorService = new DeviceConnectionMonitorService();
+            _deviceMonitorService.DeviceConnected += (_, notification) => ShowDeviceConnectedHud(notification);
+            _deviceMonitorService.Attach(_hwndSource, _settings.EnableDeviceConnectedPeek);
         }
 
         _dismissHookService = new DismissInputHookService(
@@ -225,6 +252,10 @@ public partial class VisorWindow : Window
         _privacyMonitorService = new PrivacyDeviceMonitorService(Dispatcher);
         _privacyMonitorService.ActivityChanged += (_, snapshot) => OnPrivacyActivityChanged(snapshot);
         _privacyMonitorService.Configure(_settings.EnableMediaPrivacyIndicators);
+
+        _downloadsWatcherService = new DownloadsWatcherService(Dispatcher);
+        _downloadsWatcherService.DownloadCompleted += (_, download) => ShowDownloadPeekHud(download);
+        _downloadsWatcherService.Configure(_settings.EnableDownloadsWatcher);
 
         if (NativeMethods.TryGetPowerStatus(out var initialPower))
         {
@@ -261,6 +292,8 @@ public partial class VisorWindow : Window
         bool fullscreenChanged = _settings.HideInFullscreen != updated.HideInFullscreen;
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
         bool privacyIndicatorsChanged = _settings.EnableMediaPrivacyIndicators != updated.EnableMediaPrivacyIndicators;
+        bool downloadsWatcherChanged = _settings.EnableDownloadsWatcher != updated.EnableDownloadsWatcher;
+        bool deviceConnectedPeekChanged = _settings.EnableDeviceConnectedPeek != updated.EnableDeviceConnectedPeek;
         bool clipboardConfigChanged =
             _settings.EnableClipboardHistory != updated.EnableClipboardHistory ||
             _settings.ClipboardRetentionHours != updated.ClipboardRetentionHours;
@@ -306,6 +339,16 @@ public partial class VisorWindow : Window
             {
                 _privacyActivity = PrivacyActivitySnapshot.Empty;
             }
+        }
+
+        if (downloadsWatcherChanged)
+        {
+            _downloadsWatcherService?.Configure(_settings.EnableDownloadsWatcher);
+        }
+
+        if (deviceConnectedPeekChanged)
+        {
+            _deviceMonitorService?.Configure(_settings.EnableDeviceConnectedPeek);
         }
 
         if (clipboardConfigChanged)
@@ -539,7 +582,7 @@ public partial class VisorWindow : Window
 
     private void UpdateTargetAndAnimate()
     {
-        VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style);
+        VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style, _activeHudKind);
         _springEngine.SetTarget(target, snapImmediately: _settings.ReduceMotion);
 
         if (_settings.ReduceMotion || (_springEngine.IsSettled && _hudFillSpring.IsSettled))
@@ -656,6 +699,14 @@ public partial class VisorWindow : Window
             ? _mediaService.Sessions
             : Array.Empty<MediaSessionSnapshot>();
 
+        bool hasActiveNow = active is not null;
+        bool hadActiveBefore = _hadActiveMediaSession;
+        bool canAnimateCompactTransition =
+            !_settings.ReduceMotion &&
+            _activeHudKind == VisorHudKind.None &&
+            _stateMachine.CurrentState is VisorVisualState.Compact or VisorVisualState.Peek;
+
+        // Track-change peek only when a track changes (keeps source-to-source swaps snappy)
         bool isNewTrack = _trackChangeDetector.Observe(active);
         if (isNewTrack &&
             _activeHudKind == VisorHudKind.None &&
@@ -667,10 +718,158 @@ public partial class VisorWindow : Window
             _transientPeekTimer.Start();
         }
 
+        MediaSessionSnapshot? previousSnapshot = _lastActiveMediaSnapshot;
+        BitmapImage? previousArtwork = _lastActiveMediaArtwork;
+
         UpdateArtworkCache(active);
         UpdateExpandedNowPlayingUi(active, allSessions);
-        UpdateChromeForState(_stateMachine.CurrentState);
+
+        _hadActiveMediaSession = hasActiveNow;
+        if (hasActiveNow && active is not null)
+        {
+            _lastActiveMediaSnapshot = active;
+            _lastActiveMediaArtwork = _cachedArtworkImage;
+        }
+        else
+        {
+            _lastActiveMediaSnapshot = null;
+            _lastActiveMediaArtwork = null;
+        }
+
+        if (hasActiveNow && !hadActiveBefore)
+        {
+            // None -> Media: cancel any in-flight exit, render media, and blow out from the right edge
+            CancelMediaTransitionAnimation(resetVisuals: true);
+            UpdateChromeForState(_stateMachine.CurrentState);
+            if (canAnimateCompactTransition)
+            {
+                PlayMediaBlowOutAnimation();
+            }
+        }
+        else if (!hasActiveNow && hadActiveBefore && previousSnapshot is not null && canAnimateCompactTransition)
+        {
+            // Media -> None: hoover outgoing media into the right-hand edge, then fade in idle VisorTray
+            BeginMediaVacuumExitAnimation(previousSnapshot, previousArtwork);
+        }
+        else
+        {
+            // Direct Media A -> Media B swap (e.g. YouTube <-> Spotify) or non-compact state: instant & concise
+            CancelMediaTransitionAnimation(resetVisuals: true);
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+
         SyncMediaTimers();
+    }
+
+    private void CancelMediaTransitionAnimation(bool resetVisuals)
+    {
+        _mediaTransitionToken++;
+        _isMediaExiting = false;
+        _exitingMediaSnapshot = null;
+        _exitingMediaArtwork = null;
+
+        if (resetVisuals)
+        {
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            NormalHeaderLayer.BeginAnimation(OpacityProperty, null);
+
+            HeaderMediaScale.ScaleX = 1.0;
+            HeaderMediaScale.ScaleY = 1.0;
+            HeaderMediaTranslate.X = 0.0;
+            NormalHeaderLayer.Opacity = 1.0;
+        }
+    }
+
+    private void PlayMediaBlowOutAnimation()
+    {
+        int token = ++_mediaTransitionToken;
+        var duration = new Duration(TimeSpan.FromMilliseconds(240));
+        var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.24 };
+
+        var scaleX = new DoubleAnimation(0.20, 1.0, duration) { EasingFunction = ease };
+        var scaleY = new DoubleAnimation(0.70, 1.0, duration) { EasingFunction = ease };
+        var translateX = new DoubleAnimation(28.0, 0.0, duration) { EasingFunction = ease };
+        var fadeIn = new DoubleAnimation(0.0, 1.0, new Duration(TimeSpan.FromMilliseconds(160)))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+
+        scaleX.Completed += (_, _) =>
+        {
+            if (token != _mediaTransitionToken)
+            {
+                return;
+            }
+
+            CancelMediaTransitionAnimation(resetVisuals: true);
+        };
+
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
+        HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, translateX);
+        NormalHeaderLayer.BeginAnimation(OpacityProperty, fadeIn);
+    }
+
+    private void BeginMediaVacuumExitAnimation(MediaSessionSnapshot outgoing, BitmapImage? outgoingArtwork)
+    {
+        int token = ++_mediaTransitionToken;
+        _isMediaExiting = true;
+        _exitingMediaSnapshot = outgoing;
+        _exitingMediaArtwork = outgoingArtwork;
+
+        UpdateChromeForState(_stateMachine.CurrentState);
+
+        var duration = new Duration(TimeSpan.FromMilliseconds(200));
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+        var scaleX = new DoubleAnimation(1.0, 0.12, duration) { EasingFunction = ease };
+        var scaleY = new DoubleAnimation(1.0, 0.56, duration) { EasingFunction = ease };
+        var translateX = new DoubleAnimation(0.0, 34.0, duration) { EasingFunction = ease };
+        var fadeOut = new DoubleAnimation(1.0, 0.0, duration) { EasingFunction = ease };
+
+        fadeOut.Completed += (_, _) =>
+        {
+            if (token != _mediaTransitionToken)
+            {
+                return;
+            }
+
+            _isMediaExiting = false;
+            _exitingMediaSnapshot = null;
+            _exitingMediaArtwork = null;
+
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, null);
+            HeaderMediaScale.ScaleX = 1.0;
+            HeaderMediaScale.ScaleY = 1.0;
+            HeaderMediaTranslate.X = 0.0;
+
+            UpdateChromeForState(_stateMachine.CurrentState);
+            SyncMediaTimers();
+
+            // Softly fade the idle VisorTray pill back into place
+            var idleFade = new DoubleAnimation(0.0, 1.0, new Duration(TimeSpan.FromMilliseconds(140)))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            idleFade.Completed += (_, _) =>
+            {
+                if (token == _mediaTransitionToken)
+                {
+                    NormalHeaderLayer.BeginAnimation(OpacityProperty, null);
+                    NormalHeaderLayer.Opacity = 1.0;
+                }
+            };
+            NormalHeaderLayer.BeginAnimation(OpacityProperty, idleFade);
+        };
+
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleX);
+        HeaderMediaScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleY);
+        HeaderMediaTranslate.BeginAnimation(TranslateTransform.XProperty, translateX);
+        NormalHeaderLayer.BeginAnimation(OpacityProperty, fadeOut);
     }
 
     private void UpdateArtworkCache(MediaSessionSnapshot? session)
@@ -719,31 +918,43 @@ public partial class VisorWindow : Window
 
     private void UpdateChromeForState(VisorVisualState state)
     {
-        MediaSessionSnapshot? active = _settings.EnableNowPlaying ? _mediaService?.ActiveSession : null;
-        bool hasMedia = active is not null;
-
+        MediaSessionSnapshot? liveActive = _settings.EnableNowPlaying ? _mediaService?.ActiveSession : null;
         bool isPeek = state == VisorVisualState.Peek;
         bool isExpanded = state == VisorVisualState.Expanded;
         bool showingHud = _activeHudKind != VisorHudKind.None && !isExpanded && state != VisorVisualState.Hidden;
+        bool showingDownloadPeek = showingHud && _activeHudKind == VisorHudKind.DownloadPeek;
 
-        HeaderRow.Height = isPeek ? 48 : 34;
-
-        if (showingHud)
+        if ((isExpanded || showingHud || state == VisorVisualState.Hidden) && _isMediaExiting)
         {
-            AccentDotsPanel.Visibility = Visibility.Collapsed;
-            CompactArtBorder.Visibility = Visibility.Collapsed;
-            HeaderPrimaryText.Visibility = Visibility.Collapsed;
-            HeaderSecondaryText.Visibility = Visibility.Collapsed;
-            CompactSourceBadge.Visibility = Visibility.Collapsed;
-            CompactWaveformPanel.Visibility = Visibility.Collapsed;
-            StatusBadge.Visibility = Visibility.Collapsed;
-            CollapseButton.Visibility = Visibility.Collapsed;
+            CancelMediaTransitionAnimation(resetVisuals: true);
+        }
+
+        MediaSessionSnapshot? active = liveActive ?? (_isMediaExiting ? _exitingMediaSnapshot : null);
+        BitmapImage? displayArtwork = liveActive is not null ? _cachedArtworkImage : _exitingMediaArtwork;
+        bool hasMedia = active is not null;
+
+        HeaderRow.Height = showingDownloadPeek
+            ? VisorLayoutCalculator.DownloadPeekHeight
+            : (isPeek ? 48 : 34);
+
+        if (showingDownloadPeek)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Visible;
+        }
+        else if (showingHud)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Visible;
             ApplyHudBarFill();
         }
         else if (hasMedia && active is not null && !isExpanded)
         {
+            NormalHeaderLayer.Visibility = Visibility.Visible;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
 
             Brush accent = ParseBrush(active.AccentHex, "#38BDF8");
@@ -754,8 +965,8 @@ public partial class VisorWindow : Window
             CompactArtBorder.Width = isPeek ? 28 : 20;
             CompactArtBorder.Height = isPeek ? 28 : 20;
             CompactArtBorder.CornerRadius = new CornerRadius(isPeek ? 8 : 6);
-            CompactArtImage.Source = _cachedArtworkImage;
-            CompactArtFallback.Visibility = _cachedArtworkImage is null ? Visibility.Visible : Visibility.Collapsed;
+            CompactArtImage.Source = displayArtwork;
+            CompactArtFallback.Visibility = displayArtwork is null ? Visibility.Visible : Visibility.Collapsed;
             CompactArtFallback.Foreground = accent;
 
             HeaderPrimaryText.Text = active.Title;
@@ -777,7 +988,9 @@ public partial class VisorWindow : Window
         }
         else
         {
+            NormalHeaderLayer.Visibility = Visibility.Visible;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
             AccentDotsPanel.Visibility = Visibility.Visible;
             AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
@@ -1130,6 +1343,8 @@ public partial class VisorWindow : Window
             ? $"Input: {currentInput.Name} (click to switch)"
             : "Switch Audio Input (Microphone)";
 
+        _deviceMonitorService?.ObserveAudioEndpoints(outputDevices, inputDevices);
+
         RefreshInputActiveHighlight();
 
         if (OutputDeviceOverlay.Visibility == Visibility.Visible)
@@ -1179,10 +1394,13 @@ public partial class VisorWindow : Window
         bool wasAlreadyVolumeHud = _activeHudKind == VisorHudKind.Volume;
         _activeHudKind = VisorHudKind.Volume;
         _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
 
         HudGlyphText.Text = snapshot.Glyph;
         HudTitleText.Text = "Volume";
+        HudTitleText.MaxWidth = 165;
         HudBarTrack.Visibility = Visibility.Visible;
+        HudValueText.Visibility = Visibility.Visible;
         HudActionButton.Visibility = Visibility.Collapsed;
         HudValueText.Text = snapshot.Label;
         HudBarFill.Background = snapshot.IsMuted
@@ -1204,6 +1422,7 @@ public partial class VisorWindow : Window
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 
+        UpdateTargetAndAnimate();
         UpdateChromeForState(_stateMachine.CurrentState);
         if (!_hudFillSpring.IsSettled && !_settings.ReduceMotion)
         {
@@ -1246,7 +1465,9 @@ public partial class VisorWindow : Window
 
         HudGlyphText.Text = peek.Glyph;
         HudTitleText.Text = peek.Title;
+        HudTitleText.MaxWidth = 165;
         HudBarTrack.Visibility = Visibility.Visible;
+        HudValueText.Visibility = Visibility.Visible;
         HudActionButton.Visibility = Visibility.Collapsed;
         HudValueText.Text = $"{peek.BatteryPercent}%";
         HudBarFill.Background = ParseBrush(peek.AccentHex, "#22C55E");
@@ -1257,8 +1478,179 @@ public partial class VisorWindow : Window
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 
+        UpdateTargetAndAnimate();
         UpdateChromeForState(_stateMachine.CurrentState);
         ApplyHudBarFill();
+        SyncMediaTimers();
+    }
+
+    private void ShowDeviceConnectedHud(DeviceConnectedNotification notification)
+    {
+        if (!_settings.EnableDeviceConnectedPeek ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        // Don't interrupt an active Download Peek while user is deciding what to do with a downloaded file
+        if (_activeHudKind == VisorHudKind.DownloadPeek)
+        {
+            return;
+        }
+
+        _activeHudKind = VisorHudKind.DeviceConnected;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+
+        HudGlyphText.Text = notification.Glyph;
+        HudTitleText.Text = notification.DisplayMessage;
+        HudTitleText.MaxWidth = 285;
+        HudBarTrack.Visibility = Visibility.Collapsed;
+        HudValueText.Visibility = Visibility.Collapsed;
+        HudActionButton.Visibility = Visibility.Collapsed;
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2400);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private void ShowDownloadPeekHud(CompletedDownloadInfo download)
+    {
+        if (!_settings.EnableDownloadsWatcher ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        _activeHudKind = VisorHudKind.DownloadPeek;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = download;
+
+        DownloadPeekFileNameText.Text = download.FileName;
+        DownloadPeekMetaText.Text = $"Downloaded · {LocalFileShelfStore.FormatFileSize(download.SizeBytes)}";
+        DownloadAddToShelfButton.Content = "Add to Shelf";
+        DownloadAddToShelfButton.IsEnabled = true;
+        DownloadCopyButton.Content = "Copy";
+        DownloadCopyButton.IsEnabled = true;
+        DownloadOpenButton.IsEnabled = true;
+
+        ImageSource? icon = ShellThumbnailService.LoadThumbnailOrIcon(download.FilePath);
+        DownloadPeekIconImage.Source = icon;
+        DownloadPeekIconFallback.Visibility = icon is null ? Visibility.Visible : Visibility.Collapsed;
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(7500);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        SyncMediaTimers();
+    }
+
+    private async void DownloadAddToShelfButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        CompletedDownloadInfo? download = _activeDownloadPeek;
+        if (download is null || !File.Exists(download.FilePath))
+        {
+            DismissActiveHudPeek();
+            return;
+        }
+
+        DownloadAddToShelfButton.IsEnabled = false;
+        DownloadAddToShelfButton.Content = "Adding…";
+
+        try
+        {
+            await _shelfStore.StageFileAsync(download.FilePath);
+            await RefreshShelfAsync();
+
+            DownloadAddToShelfButton.Content = "✓ Shelved";
+            DownloadPeekMetaText.Text = "Added to File Shelf";
+            ScheduleQuickHudDismiss(900);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Downloads.AddToShelf", ex);
+            DownloadPeekMetaText.Text = "Could not add file";
+            ScheduleQuickHudDismiss(1400);
+        }
+    }
+
+    private void DownloadCopyButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        CompletedDownloadInfo? download = _activeDownloadPeek;
+        if (download is null || !File.Exists(download.FilePath))
+        {
+            DismissActiveHudPeek();
+            return;
+        }
+
+        try
+        {
+            var files = new StringCollection { download.FilePath };
+            System.Windows.Clipboard.SetFileDropList(files);
+            DownloadCopyButton.Content = "✓ Copied";
+            DownloadCopyButton.IsEnabled = false;
+            DownloadPeekMetaText.Text = "Copied file — press Ctrl+V to paste";
+            ScheduleQuickHudDismiss(900);
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Downloads.Copy", ex);
+            DownloadPeekMetaText.Text = "Could not copy file";
+            ScheduleQuickHudDismiss(1400);
+        }
+    }
+
+    private void DownloadOpenButton_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        CompletedDownloadInfo? download = _activeDownloadPeek;
+        DismissActiveHudPeek();
+
+        if (download is null || !File.Exists(download.FilePath))
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = download.FilePath,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            CrashLogger.Log("Downloads.Open", ex);
+        }
+    }
+
+    private void ScheduleQuickHudDismiss(int delayMs)
+    {
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(delayMs);
+        _transientPeekTimer.Start();
+    }
+
+    private void DismissActiveHudPeek()
+    {
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+        _stateMachine.SetTransientPeek(false);
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
         SyncMediaTimers();
     }
 
@@ -1651,11 +2043,19 @@ public partial class VisorWindow : Window
 
     private void PillSurface_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        // Keep Download Peek interactive without accidentally expanding the visor on stray clicks
+        if (_activeHudKind == VisorHudKind.DownloadPeek)
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (!_stateMachine.IsPinnedExpanded)
         {
             _hoverMonitorTimer.Stop();
             _transientPeekTimer.Stop();
             _activeHudKind = VisorHudKind.None;
+            _activeDownloadPeek = null;
             _stateMachine.PinExpanded();
             e.Handled = true;
         }
@@ -2745,13 +3145,16 @@ public partial class VisorWindow : Window
 
         _activeHudKind = VisorHudKind.MeetingAlert;
         _activeHudActionUrl = meeting.JoinUrl;
+        _activeDownloadPeek = null;
 
         TimeSpan until = meeting.StartLocal - DateTimeOffset.Now;
         string countdown = CalendarScheduleEvaluator.FormatCountdownShort(until);
 
         HudGlyphText.Text = "📅";
         HudTitleText.Text = meeting.Subject;
+        HudTitleText.MaxWidth = 165;
         HudBarTrack.Visibility = Visibility.Collapsed;
+        HudValueText.Visibility = Visibility.Visible;
         HudValueText.Text = until <= TimeSpan.Zero ? "Now" : $"in {countdown}";
 
         if (meeting.JoinUrl is not null)
@@ -2772,6 +3175,7 @@ public partial class VisorWindow : Window
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 
+        UpdateTargetAndAnimate();
         UpdateChromeForState(_stateMachine.CurrentState);
         SyncMediaTimers();
     }
@@ -3117,6 +3521,12 @@ public partial class VisorWindow : Window
 
         _privacyMonitorService?.Dispose();
         _privacyMonitorService = null;
+
+        _downloadsWatcherService?.Dispose();
+        _downloadsWatcherService = null;
+
+        _deviceMonitorService?.Dispose();
+        _deviceMonitorService = null;
 
         if (_hwndSource is not null)
         {

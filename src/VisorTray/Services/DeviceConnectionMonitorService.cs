@@ -16,6 +16,7 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
 {
     private const int WmDeviceChange = 0x0219;
     private const int DbtDeviceArrival = 0x8000;
+    private const int DbtDeviceRemoveComplete = 0x8004;
     private const int DbtDevTypDeviceInterface = 5;
     private const uint DeviceNotifyWindowHandle = 0x00000000;
     private const uint DeviceNotifyAllInterfaceClasses = 0x00000004;
@@ -32,7 +33,8 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
 
     private readonly DispatcherTimer _coalesceTimer;
     private readonly DeviceArrivalCoalescer _coalescer = new();
-    private readonly HashSet<string> _knownAudioEndpointIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string Name, bool IsCapture)> _knownAudioEndpoints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, (string FriendlyName, ConnectedDeviceCategory? Hint, Guid ClassGuid)> _knownInterfaceDevices = new(StringComparer.OrdinalIgnoreCase);
 
     private HwndSource? _hwndSource;
     private nint _deviceNotifyHandle;
@@ -103,7 +105,7 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
 
     /// <summary>
     /// Called on the UI Dispatcher whenever CoreAudioService refreshes active output/input endpoints.
-    /// Captures the initial baseline silently on startup, then reports newly arrived endpoints.
+    /// Captures the initial baseline silently on startup, then reports newly connected and disconnected endpoints.
     /// </summary>
     public void ObserveAudioEndpoints(
         IReadOnlyList<AudioOutputDeviceInfo> outputs,
@@ -114,48 +116,69 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
             return;
         }
 
-        var currentIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var o in outputs) currentIds.Add(o.Id);
-        foreach (var i in inputs) currentIds.Add(i.Id);
+        var currentMap = new Dictionary<string, (string Name, bool IsCapture)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in outputs) currentMap[o.Id] = (o.Name, false);
+        foreach (var i in inputs) currentMap[i.Id] = (i.Name, true);
 
         if (!_audioBaselineCaptured)
         {
-            _knownAudioEndpointIds.Clear();
-            foreach (string id in currentIds) _knownAudioEndpointIds.Add(id);
+            _knownAudioEndpoints.Clear();
+            foreach (var kv in currentMap) _knownAudioEndpoints[kv.Key] = kv.Value;
             _audioBaselineCaptured = true;
             return;
         }
 
         if (_enabled)
         {
+            // Newly connected endpoints
             foreach (var output in outputs)
             {
-                if (!_knownAudioEndpointIds.Contains(output.Id))
+                if (!_knownAudioEndpoints.ContainsKey(output.Id))
                 {
-                    OfferCandidate(output.Name, hint: null, isAudioEndpoint: true);
+                    OfferCandidate(output.Name, hint: null, isAudioEndpoint: true, isConnected: true);
                 }
             }
 
             foreach (var input in inputs)
             {
-                if (!_knownAudioEndpointIds.Contains(input.Id))
+                if (!_knownAudioEndpoints.ContainsKey(input.Id))
                 {
-                    OfferCandidate(input.Name, hint: ConnectedDeviceCategory.Microphone, isAudioEndpoint: true);
+                    OfferCandidate(input.Name, hint: ConnectedDeviceCategory.Microphone, isAudioEndpoint: true, isConnected: true);
+                }
+            }
+
+            // Disconnected endpoints
+            foreach (var kv in _knownAudioEndpoints)
+            {
+                if (!currentMap.ContainsKey(kv.Key))
+                {
+                    OfferCandidate(
+                        kv.Value.Name,
+                        hint: kv.Value.IsCapture ? ConnectedDeviceCategory.Microphone : null,
+                        isAudioEndpoint: true,
+                        isConnected: false);
                 }
             }
         }
 
-        // Sync known set so unplugged devices will trigger again when reconnected
-        _knownAudioEndpointIds.Clear();
-        foreach (string id in currentIds) _knownAudioEndpointIds.Add(id);
+        _knownAudioEndpoints.Clear();
+        foreach (var kv in currentMap) _knownAudioEndpoints[kv.Key] = kv.Value;
     }
 
     private nint WndProc(nint hwnd, int msg, nint wParam, nint lParam, ref bool handled)
     {
-        if (_disposed || !_enabled || msg != WmDeviceChange || wParam.ToInt32() != DbtDeviceArrival || lParam == nint.Zero)
+        if (_disposed || !_enabled || msg != WmDeviceChange || lParam == nint.Zero)
         {
             return nint.Zero;
         }
+
+        int evt = wParam.ToInt32();
+        if (evt != DbtDeviceArrival && evt != DbtDeviceRemoveComplete)
+        {
+            return nint.Zero;
+        }
+
+        bool isConnected = evt == DbtDeviceArrival;
 
         try
         {
@@ -183,12 +206,36 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
             }
 
             string? friendlyName = TryResolveDeviceFriendlyName(interfacePath);
+            if (isConnected)
+            {
+                if (!string.IsNullOrWhiteSpace(friendlyName))
+                {
+                    _knownInterfaceDevices[interfacePath] = (friendlyName, hint, classGuid);
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(friendlyName) &&
+                     _knownInterfaceDevices.TryGetValue(interfacePath, out var cached))
+            {
+                friendlyName = cached.FriendlyName;
+                hint = cached.Hint;
+                classGuid = cached.ClassGuid;
+                _knownInterfaceDevices.Remove(interfacePath);
+            }
+            else
+            {
+                _knownInterfaceDevices.Remove(interfacePath);
+            }
+
             if (!string.IsNullOrWhiteSpace(friendlyName))
             {
-                // For generic HID arrivals, only accept recognized named peripherals (e.g. controllers)
+                // For generic HID arrivals/removals, only accept recognized named peripherals (e.g. controllers)
                 if (classGuid == GuidDevInterfaceHid)
                 {
-                    var classified = DeviceConnectionClassifier.Classify(friendlyName, hintCategory: null, isAudioEndpoint: false);
+                    var classified = DeviceConnectionClassifier.Classify(
+                        friendlyName,
+                        hintCategory: null,
+                        isAudioEndpoint: false,
+                        isConnected: isConnected);
                     if (classified is not null && classified.Category != ConnectedDeviceCategory.UsbDevice)
                     {
                         OfferClassified(classified);
@@ -196,13 +243,13 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
                 }
                 else
                 {
-                    OfferCandidate(friendlyName, hint, isAudioEndpoint: false);
+                    OfferCandidate(friendlyName, hint, isAudioEndpoint: false, isConnected: isConnected);
                 }
             }
         }
         catch
         {
-            // Never disrupt WndProc on malformed device arrival broadcasts
+            // Never disrupt WndProc on malformed device arrival/removal broadcasts
         }
 
         return nint.Zero;
@@ -219,9 +266,9 @@ internal sealed class DeviceConnectionMonitorService : IDisposable
         return null;
     }
 
-    private void OfferCandidate(string rawName, ConnectedDeviceCategory? hint, bool isAudioEndpoint)
+    private void OfferCandidate(string rawName, ConnectedDeviceCategory? hint, bool isAudioEndpoint, bool isConnected)
     {
-        DeviceConnectedNotification? notification = DeviceConnectionClassifier.Classify(rawName, hint, isAudioEndpoint);
+        DeviceConnectedNotification? notification = DeviceConnectionClassifier.Classify(rawName, hint, isAudioEndpoint, isConnected);
         if (notification is not null)
         {
             OfferClassified(notification);

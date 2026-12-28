@@ -669,8 +669,8 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Device Connected Peek" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Brief heads-up when headphones, mics, or USB gear connect" Style="{StaticResource SettingSubLabelStyle}" />
+                                    <TextBlock Text="Device Connect / Disconnect Peek" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Brief heads-up when headphones, mics, or USB gear connect or disconnect" Style="{StaticResource SettingSubLabelStyle}" />
                                 </StackPanel>
                                 <CheckBox x:Name="EnableDeviceConnectedPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>

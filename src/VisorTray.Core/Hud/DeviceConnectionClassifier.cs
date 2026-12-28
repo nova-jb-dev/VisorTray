@@ -19,9 +19,12 @@ public sealed record DeviceConnectedNotification(
     string Glyph,
     string DeviceName,
     string AccentHex,
-    int Priority)
+    int Priority,
+    bool IsConnected = true)
 {
-    public string DisplayMessage => $"{DeviceName} connected";
+    public string DisplayMessage => IsConnected
+        ? $"{DeviceName} connected"
+        : $"{DeviceName} disconnected";
 }
 
 /// <summary>
@@ -49,7 +52,8 @@ public static partial class DeviceConnectionClassifier
     public static DeviceConnectedNotification? Classify(
         string? rawDeviceName,
         ConnectedDeviceCategory? hintCategory = null,
-        bool isAudioEndpoint = false)
+        bool isAudioEndpoint = false,
+        bool isConnected = true)
     {
         if (string.IsNullOrWhiteSpace(rawDeviceName))
         {
@@ -70,10 +74,10 @@ public static partial class DeviceConnectionClassifier
 
         ConnectedDeviceCategory category = ResolveCategory(trimmed, cleaned, hintCategory, isAudioEndpoint);
         string glyph = GetGlyph(category);
-        string accentHex = GetAccentHex(category);
+        string accentHex = isConnected ? GetAccentHex(category) : "#94A3B8";
         int priority = GetPriority(category, isAudioEndpoint);
 
-        return new DeviceConnectedNotification(category, glyph, cleaned, accentHex, priority);
+        return new DeviceConnectedNotification(category, glyph, cleaned, accentHex, priority, isConnected);
     }
 
     public static string CleanDeviceName(string rawName, bool isAudioEndpoint)
@@ -243,7 +247,7 @@ public sealed class DeviceArrivalCoalescer
     {
         PruneExpired(nowUtc);
 
-        string key = NormalizeKey(candidate.DeviceName);
+        string key = NormalizeKey(candidate);
         if (_recentlyNotified.TryGetValue(key, out DateTimeOffset lastUtc) &&
             (nowUtc - lastUtc) < _duplicateCooldown)
         {
@@ -269,7 +273,7 @@ public sealed class DeviceArrivalCoalescer
         }
 
         PruneExpired(nowUtc);
-        string key = NormalizeKey(best.DeviceName);
+        string key = NormalizeKey(best);
         if (_recentlyNotified.TryGetValue(key, out DateTimeOffset lastUtc) &&
             (nowUtc - lastUtc) < _duplicateCooldown)
         {
@@ -286,7 +290,8 @@ public sealed class DeviceArrivalCoalescer
         _recentlyNotified.Clear();
     }
 
-    private static string NormalizeKey(string deviceName) => deviceName.Trim().ToLowerInvariant();
+    private static string NormalizeKey(DeviceConnectedNotification item) =>
+        $"{(item.IsConnected ? "in" : "out")}|{item.DeviceName.Trim().ToLowerInvariant()}";
 
     private void PruneExpired(DateTimeOffset nowUtc)
     {

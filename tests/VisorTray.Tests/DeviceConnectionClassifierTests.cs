@@ -69,4 +69,27 @@ public sealed class DeviceConnectionClassifierTests
         // Reconnect after cooldown is accepted
         Assert.True(coalescer.Offer(headphones, t0.AddSeconds(7)));
     }
+
+    [Fact]
+    public void Classify_AndCoalescer_SupportDisconnectedEventsImmediatelyAfterConnect()
+    {
+        var coalescer = new DeviceArrivalCoalescer(TimeSpan.FromSeconds(5));
+        var t0 = new DateTimeOffset(2026, 12, 28, 17, 0, 0, TimeSpan.Zero);
+
+        var connected = DeviceConnectionClassifier.Classify("Headphones (Sony WH-1000XM5 Stereo)", null, isAudioEndpoint: true, isConnected: true)!;
+        var disconnected = DeviceConnectionClassifier.Classify("Headphones (Sony WH-1000XM5 Stereo)", null, isAudioEndpoint: true, isConnected: false)!;
+
+        Assert.Equal("Sony WH-1000XM5 connected", connected.DisplayMessage);
+        Assert.Equal("Sony WH-1000XM5 disconnected", disconnected.DisplayMessage);
+
+        Assert.True(coalescer.Offer(connected, t0));
+        Assert.NotNull(coalescer.FlushBest(t0.AddMilliseconds(450)));
+
+        // Disconnecting 1 second later is NOT blocked by the connect cooldown
+        Assert.True(coalescer.Offer(disconnected, t0.AddSeconds(1)));
+        DeviceConnectedNotification? outBest = coalescer.FlushBest(t0.AddSeconds(1.5));
+        Assert.NotNull(outBest);
+        Assert.False(outBest!.IsConnected);
+        Assert.Equal("Sony WH-1000XM5 disconnected", outBest.DisplayMessage);
+    }
 }

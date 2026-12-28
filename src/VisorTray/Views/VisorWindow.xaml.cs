@@ -150,7 +150,7 @@ public partial class VisorWindow : Window
             // Keep Download Peek alive while the user is hovering over its action buttons
             if (_activeHudKind == VisorHudKind.DownloadPeek && PillSurface.IsMouseOver)
             {
-                _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2000);
+                _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(1200);
                 return;
             }
 
@@ -1544,7 +1544,7 @@ public partial class VisorWindow : Window
         DownloadPeekIconFallback.Visibility = icon is null ? Visibility.Visible : Visibility.Collapsed;
 
         _transientPeekTimer.Stop();
-        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(7500);
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(4200);
         _stateMachine.SetTransientPeek(true);
         _transientPeekTimer.Start();
 

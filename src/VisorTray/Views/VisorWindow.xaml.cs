@@ -8,7 +8,9 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
+using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
+using VisorTray.Core.Physics;
 using VisorTray.Core.Settings;
 using VisorTray.Core.Visor;
 using VisorTray.Native;
@@ -25,14 +27,18 @@ public partial class VisorWindow : Window
 {
     private readonly VisorStateMachine _stateMachine;
     private readonly VisorSpringEngine _springEngine;
+    private readonly SpringDamper _hudFillSpring = new(0.5, new SpringParameters(Stiffness: 420.0, Damping: 32.0, PositionTolerance: 0.002, VelocityTolerance: 0.002));
     private readonly DispatcherTimer _hoverLeaveTimer;
-    private readonly DispatcherTimer _trackPeekTimer;
+    private readonly DispatcherTimer _transientPeekTimer;
     private readonly DispatcherTimer _waveformTimer;
     private readonly DispatcherTimer _timelineTimer;
     private readonly Stopwatch _frameClock = new();
     private readonly Stopwatch _waveformClock = new();
     private readonly TrackChangeDetector _trackChangeDetector = new();
     private readonly AudioWaveformSmoother _waveformSmoother = new();
+    private readonly PowerStatusEvaluator _powerStatusEvaluator = new();
+
+    private VisorHudKind _activeHudKind = VisorHudKind.None;
 
     private VisorSettings _settings;
     private HwndSource? _hwndSource;
@@ -89,14 +95,17 @@ public partial class VisorWindow : Window
             }
         };
 
-        _trackPeekTimer = new DispatcherTimer
+        _transientPeekTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromMilliseconds(2800)
         };
-        _trackPeekTimer.Tick += (_, _) =>
+        _transientPeekTimer.Tick += (_, _) =>
         {
-            _trackPeekTimer.Stop();
+            _transientPeekTimer.Stop();
+            _activeHudKind = VisorHudKind.None;
             _stateMachine.SetTransientPeek(false);
+            UpdateChromeForState(_stateMachine.CurrentState);
+            SyncMediaTimers();
         };
 
         _waveformTimer = new DispatcherTimer(DispatcherPriority.Render)
@@ -157,7 +166,13 @@ public partial class VisorWindow : Window
 
         _audioService = new CoreAudioService();
         _audioService.AudioDevicesChanged += (_, _) => Dispatcher.BeginInvoke(RefreshAudioUi);
+        _audioService.VolumeChanged += (_, args) => Dispatcher.BeginInvoke(() => OnSystemVolumeChanged(args));
         RefreshAudioUi();
+
+        if (NativeMethods.TryGetPowerStatus(out var initialPower))
+        {
+            _powerStatusEvaluator.Observe(initialPower);
+        }
 
         _mediaService = new MediaSessionService();
         _mediaService.SessionsUpdated += (_, _) => Dispatcher.BeginInvoke(OnMediaSessionsUpdated);
@@ -212,21 +227,24 @@ public partial class VisorWindow : Window
     public void TogglePinnedExpanded()
     {
         _hoverLeaveTimer.Stop();
-        _trackPeekTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
         _stateMachine.TogglePinnedExpanded();
     }
 
     public void ToggleManualVisibility()
     {
         _hoverLeaveTimer.Stop();
-        _trackPeekTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
         _stateMachine.SetManuallyHidden(!_stateMachine.IsManuallyHidden);
     }
 
     public void Collapse()
     {
         _hoverLeaveTimer.Stop();
-        _trackPeekTimer.Stop();
+        _transientPeekTimer.Stop();
+        _activeHudKind = VisorHudKind.None;
         OutputDeviceOverlay.Visibility = Visibility.Collapsed;
         _stateMachine.Collapse();
     }
@@ -293,12 +311,19 @@ public partial class VisorWindow : Window
 
         if (state == VisorVisualState.Expanded)
         {
+            _transientPeekTimer.Stop();
+            _activeHudKind = VisorHudKind.None;
             RefreshAudioUi();
             UpdateTimelineUi();
         }
         else
         {
             OutputDeviceOverlay.Visibility = Visibility.Collapsed;
+            if (state == VisorVisualState.Hidden)
+            {
+                _transientPeekTimer.Stop();
+                _activeHudKind = VisorHudKind.None;
+            }
         }
 
         UpdateTargetAndAnimate();
@@ -312,10 +337,11 @@ public partial class VisorWindow : Window
         VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style);
         _springEngine.SetTarget(target, snapImmediately: _settings.ReduceMotion);
 
-        if (_settings.ReduceMotion || _springEngine.IsSettled)
+        if (_settings.ReduceMotion || (_springEngine.IsSettled && _hudFillSpring.IsSettled))
         {
             StopAnimationLoop();
             ApplyFrame(_springEngine.CurrentFrame);
+            ApplyHudBarFill();
             return;
         }
 
@@ -362,12 +388,31 @@ public partial class VisorWindow : Window
         }
 
         VisorFrameState frame = _springEngine.Step(dt, _settings.ReduceMotion);
+        _hudFillSpring.Step(dt, _settings.ReduceMotion);
         ApplyFrame(frame);
+        ApplyHudBarFill();
 
-        if (_springEngine.IsSettled)
+        if (_springEngine.IsSettled && _hudFillSpring.IsSettled)
         {
             StopAnimationLoop();
         }
+    }
+
+    private void ApplyHudBarFill()
+    {
+        if (HudPeekOverlay.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        double trackWidth = HudBarTrack.ActualWidth;
+        if (trackWidth <= 1.0)
+        {
+            // Estimate track width while opening before layout pass settles
+            trackWidth = Math.Max(80.0, _currentFrame.Width - 170.0);
+        }
+
+        HudBarFill.Width = Math.Clamp(_hudFillSpring.Position, 0.0, 1.0) * trackWidth;
     }
 
     private void ApplyFrame(VisorFrameState frame)
@@ -408,11 +453,13 @@ public partial class VisorWindow : Window
 
         bool isNewTrack = _trackChangeDetector.Observe(active);
         if (isNewTrack &&
+            _activeHudKind == VisorHudKind.None &&
             _stateMachine.CurrentState is VisorVisualState.Compact or VisorVisualState.EdgeStrip)
         {
-            _trackPeekTimer.Stop();
+            _transientPeekTimer.Stop();
+            _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2800);
             _stateMachine.SetTransientPeek(true);
-            _trackPeekTimer.Start();
+            _transientPeekTimer.Start();
         }
 
         UpdateArtworkCache(active);
@@ -472,11 +519,28 @@ public partial class VisorWindow : Window
 
         bool isPeek = state == VisorVisualState.Peek;
         bool isExpanded = state == VisorVisualState.Expanded;
+        bool showingHud = _activeHudKind != VisorHudKind.None && !isExpanded && state != VisorVisualState.Hidden;
 
         HeaderRow.Height = isPeek ? 48 : 34;
 
-        if (hasMedia && active is not null && !isExpanded)
+        if (showingHud)
         {
+            AccentDot.Visibility = Visibility.Collapsed;
+            CompactArtBorder.Visibility = Visibility.Collapsed;
+            HeaderPrimaryText.Visibility = Visibility.Collapsed;
+            HeaderSecondaryText.Visibility = Visibility.Collapsed;
+            CompactSourceBadge.Visibility = Visibility.Collapsed;
+            CompactWaveformPanel.Visibility = Visibility.Collapsed;
+            StatusBadge.Visibility = Visibility.Collapsed;
+            CollapseButton.Visibility = Visibility.Collapsed;
+            HudPeekOverlay.Visibility = Visibility.Visible;
+            ApplyHudBarFill();
+        }
+        else if (hasMedia && active is not null && !isExpanded)
+        {
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            HeaderPrimaryText.Visibility = Visibility.Visible;
+
             Brush accent = ParseBrush(active.AccentHex, "#38BDF8");
             Brush softAccent = ParseSoftBrush(active.AccentHex, 0x26);
 
@@ -508,6 +572,8 @@ public partial class VisorWindow : Window
         }
         else
         {
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            HeaderPrimaryText.Visibility = Visibility.Visible;
             AccentDot.Visibility = Visibility.Visible;
             CompactArtBorder.Visibility = Visibility.Collapsed;
             CompactSourceBadge.Visibility = Visibility.Collapsed;
@@ -674,20 +740,7 @@ public partial class VisorWindow : Window
             return;
         }
 
-        var (level, isMuted) = _audioService.GetMasterVolume();
-        int pct = (int)Math.Round(level * 100.0);
-
-        _updatingVolumeSlider = true;
-        try
-        {
-            VolumeSlider.Value = pct;
-            VolumePercentText.Text = $"{pct}%";
-            MuteGlyph.Text = isMuted || pct == 0 ? "🔇" : pct < 40 ? "🔉" : "🔊";
-        }
-        finally
-        {
-            _updatingVolumeSlider = false;
-        }
+        ApplyVolumeSnapshotToExpandedControls(_audioService.GetMasterVolume());
 
         var devices = _audioService.GetOutputDevices();
         var current = devices.FirstOrDefault(d => d.IsDefault) ?? devices.FirstOrDefault();
@@ -697,6 +750,117 @@ public partial class VisorWindow : Window
         {
             PopulateOutputDeviceList(devices);
         }
+    }
+
+    private void ApplyVolumeSnapshotToExpandedControls(VolumeHudSnapshot snapshot)
+    {
+        _updatingVolumeSlider = true;
+        try
+        {
+            VolumeSlider.Value = snapshot.Percent;
+            VolumePercentText.Text = $"{snapshot.Percent}%";
+            MuteGlyph.Text = snapshot.Glyph;
+        }
+        finally
+        {
+            _updatingVolumeSlider = false;
+        }
+    }
+
+    private void OnSystemVolumeChanged(VolumeChangedEventArgs args)
+    {
+        ApplyVolumeSnapshotToExpandedControls(args.Snapshot);
+
+        if (!_settings.EnableVolumeHud ||
+            args.IsFromExpandedSlider ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        ShowVolumeHud(args.Snapshot);
+    }
+
+    private void ShowVolumeHud(VolumeHudSnapshot snapshot)
+    {
+        bool wasAlreadyVolumeHud = _activeHudKind == VisorHudKind.Volume;
+        _activeHudKind = VisorHudKind.Volume;
+
+        HudGlyphText.Text = snapshot.Glyph;
+        HudTitleText.Text = "Volume";
+        HudValueText.Text = snapshot.Label;
+        HudBarFill.Background = snapshot.IsMuted
+            ? ParseBrush("#64748B", "#64748B")
+            : ParseBrush(_settings.AccentHex, "#38BDF8");
+
+        double targetFill = snapshot.IsMuted ? 0.0 : snapshot.LevelScalar;
+        if (!wasAlreadyVolumeHud || _settings.ReduceMotion)
+        {
+            _hudFillSpring.SnapTo(targetFill);
+        }
+        else
+        {
+            _hudFillSpring.Target = targetFill;
+        }
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(1500);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateChromeForState(_stateMachine.CurrentState);
+        if (!_hudFillSpring.IsSettled && !_settings.ReduceMotion)
+        {
+            StartAnimationLoop();
+        }
+        else
+        {
+            ApplyHudBarFill();
+        }
+
+        SyncMediaTimers();
+    }
+
+    private void HandlePowerStatusChange()
+    {
+        if (!_settings.EnableChargingPeek ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        if (!NativeMethods.TryGetPowerStatus(out var powerStatus))
+        {
+            return;
+        }
+
+        PowerPeekNotification? peek = _powerStatusEvaluator.Observe(powerStatus);
+        if (peek is null)
+        {
+            return;
+        }
+
+        ShowPowerHud(peek.Value);
+    }
+
+    private void ShowPowerHud(PowerPeekNotification peek)
+    {
+        _activeHudKind = VisorHudKind.Power;
+
+        HudGlyphText.Text = peek.Glyph;
+        HudTitleText.Text = peek.Title;
+        HudValueText.Text = $"{peek.BatteryPercent}%";
+        HudBarFill.Background = ParseBrush(peek.AccentHex, "#22C55E");
+        _hudFillSpring.SnapTo(peek.BatteryPercent / 100.0);
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2400);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateChromeForState(_stateMachine.CurrentState);
+        ApplyHudBarFill();
+        SyncMediaTimers();
     }
 
     private void PopulateOutputDeviceList(IReadOnlyList<AudioOutputDeviceInfo> devices)
@@ -771,7 +935,7 @@ public partial class VisorWindow : Window
         bool visible = _stateMachine.CurrentState != VisorVisualState.Hidden;
         bool isExpanded = _stateMachine.CurrentState == VisorVisualState.Expanded;
 
-        bool shouldAnimateWave = visible && !isExpanded && active is not null && active.IsPlaying && !_settings.ReduceMotion;
+        bool shouldAnimateWave = visible && !isExpanded && _activeHudKind == VisorHudKind.None && active is not null && active.IsPlaying && !_settings.ReduceMotion;
         if (shouldAnimateWave)
         {
             if (!_waveformClock.IsRunning)
@@ -937,6 +1101,11 @@ public partial class VisorWindow : Window
             Dispatcher.BeginInvoke(AnchorToPrimaryMonitor);
         }
 
+        if (msg == NativeMethods.WmPowerBroadcast && wParam.ToInt32() == NativeMethods.PbtApmPowerStatusChange)
+        {
+            Dispatcher.BeginInvoke(HandlePowerStatusChange);
+        }
+
         return nint.Zero;
     }
 
@@ -963,8 +1132,36 @@ public partial class VisorWindow : Window
         if (!_stateMachine.IsPinnedExpanded)
         {
             _hoverLeaveTimer.Stop();
-            _trackPeekTimer.Stop();
+            _transientPeekTimer.Stop();
+            _activeHudKind = VisorHudKind.None;
             _stateMachine.PinExpanded();
+            e.Handled = true;
+        }
+    }
+
+    private void PillSurface_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_audioService is null || e.Delta == 0)
+        {
+            return;
+        }
+
+        // When expanded and viewing the scrollable Output Device list, let the ScrollViewer handle the wheel
+        if (_stateMachine.IsPinnedExpanded && OutputDeviceOverlay.Visibility == Visibility.Visible)
+        {
+            return;
+        }
+
+        // Adjust system volume directly when scrolling over the pill (or over the header/Now Playing bar)
+        if (!_stateMachine.IsPinnedExpanded || HeaderRow.IsMouseOver)
+        {
+            VolumeHudSnapshot updated = _audioService.AdjustMasterVolumeByWheel(e.Delta);
+            ApplyVolumeSnapshotToExpandedControls(updated);
+            if (!_stateMachine.IsPinnedExpanded && _settings.EnableVolumeHud)
+            {
+                ShowVolumeHud(updated);
+            }
+
             e.Handled = true;
         }
     }
@@ -1113,7 +1310,7 @@ public partial class VisorWindow : Window
     {
         StopAnimationLoop();
         _hoverLeaveTimer.Stop();
-        _trackPeekTimer.Stop();
+        _transientPeekTimer.Stop();
         _waveformTimer.Stop();
         _timelineTimer.Stop();
         SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;

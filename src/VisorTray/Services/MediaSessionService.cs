@@ -11,9 +11,9 @@ internal sealed class MediaSessionService : IDisposable
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private readonly Dictionary<string, GlobalSystemMediaTransportControlsSession> _trackedSessions = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, byte[]?> _artworkCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly MediaSessionSelector _selector = new();
 
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
-    private string? _preferredSessionId;
     private CancellationTokenSource? _debounceCts;
     private bool _disposed;
 
@@ -45,7 +45,7 @@ internal sealed class MediaSessionService : IDisposable
 
     public void SelectSession(string sessionId)
     {
-        _preferredSessionId = sessionId;
+        _selector.SelectManual(sessionId, Sessions);
         ScheduleRefresh(immediate: true);
     }
 
@@ -218,38 +218,20 @@ internal sealed class MediaSessionService : IDisposable
             var currentSession = _manager.GetCurrentSession();
             string? currentAppId = currentSession?.SourceAppUserModelId;
 
-            ReconcileSubscriptions(rawSessions);
+            var sessionIds = AssignStableSessionIds(rawSessions);
+            ReconcileSubscriptions(rawSessions, sessionIds);
 
             var snapshots = new List<MediaSessionSnapshot>(rawSessions.Count);
-            int index = 0;
-
-            foreach (var session in rawSessions)
+            for (int i = 0; i < rawSessions.Count; i++)
             {
-                string sessionId = BuildSessionId(session, index++);
-                MediaSessionSnapshot? snapshot = await BuildSnapshotAsync(session, sessionId);
+                MediaSessionSnapshot? snapshot = await BuildSnapshotAsync(rawSessions[i], sessionIds[i]);
                 if (snapshot is not null)
                 {
                     snapshots.Add(snapshot);
                 }
             }
 
-            // Pick active session: user preference -> playing current -> any playing -> current -> first
-            MediaSessionSnapshot? active = null;
-            if (!string.IsNullOrEmpty(_preferredSessionId))
-            {
-                active = snapshots.FirstOrDefault(s =>
-                    string.Equals(s.SessionId, _preferredSessionId, StringComparison.OrdinalIgnoreCase));
-            }
-
-            if (active is null)
-            {
-                _preferredSessionId = null;
-                active = snapshots.FirstOrDefault(s =>
-                    s.IsPlaying && string.Equals(s.SourceAppId, currentAppId, StringComparison.OrdinalIgnoreCase))
-                    ?? snapshots.FirstOrDefault(s => s.IsPlaying)
-                    ?? snapshots.FirstOrDefault(s => string.Equals(s.SourceAppId, currentAppId, StringComparison.OrdinalIgnoreCase))
-                    ?? snapshots.FirstOrDefault();
-            }
+            MediaSessionSnapshot? active = _selector.SelectActive(snapshots, currentAppId);
 
             Sessions = snapshots;
             ActiveSession = active;
@@ -261,14 +243,30 @@ internal sealed class MediaSessionService : IDisposable
         }
     }
 
-    private void ReconcileSubscriptions(IReadOnlyList<GlobalSystemMediaTransportControlsSession> currentSessions)
+    private static List<string> AssignStableSessionIds(IReadOnlyList<GlobalSystemMediaTransportControlsSession> sessions)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var ids = new List<string>(sessions.Count);
+        foreach (var s in sessions)
+        {
+            string app = string.IsNullOrWhiteSpace(s.SourceAppUserModelId) ? "unknown" : s.SourceAppUserModelId;
+            counts.TryGetValue(app, out int seen);
+            seen++;
+            counts[app] = seen;
+            ids.Add(seen == 1 ? app : $"{app}#{seen}");
+        }
+
+        return ids;
+    }
+
+    private void ReconcileSubscriptions(
+        IReadOnlyList<GlobalSystemMediaTransportControlsSession> currentSessions,
+        IReadOnlyList<string> sessionIds)
     {
         var nextMap = new Dictionary<string, GlobalSystemMediaTransportControlsSession>(StringComparer.OrdinalIgnoreCase);
-        int idx = 0;
-        foreach (var s in currentSessions)
+        for (int i = 0; i < currentSessions.Count; i++)
         {
-            string id = BuildSessionId(s, idx++);
-            nextMap[id] = s;
+            nextMap[sessionIds[i]] = currentSessions[i];
         }
 
         foreach (var (oldId, oldSession) in _trackedSessions)
@@ -437,12 +435,6 @@ internal sealed class MediaSessionService : IDisposable
         {
             return null;
         }
-    }
-
-    private static string BuildSessionId(GlobalSystemMediaTransportControlsSession session, int index)
-    {
-        string app = string.IsNullOrWhiteSpace(session.SourceAppUserModelId) ? "unknown" : session.SourceAppUserModelId;
-        return $"{app}#{index}";
     }
 
     public void Dispose()

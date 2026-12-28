@@ -159,3 +159,106 @@ public sealed class AudioWaveformSmoother
         }
     }
 }
+
+/// <summary>
+/// Selects which active media session should be displayed in the visor,
+/// automatically switching whenever a paused session resumes playback or the active session pauses while another plays.
+/// </summary>
+public sealed class MediaSessionSelector
+{
+    private readonly Dictionary<string, bool> _previousPlayingState = new(StringComparer.OrdinalIgnoreCase);
+    private string? _manualSessionId;
+    private bool _manualWasPausedWhenSelected;
+
+    public void SelectManual(string sessionId, IReadOnlyList<MediaSessionSnapshot> currentSessions)
+    {
+        _manualSessionId = sessionId;
+        var chosen = currentSessions.FirstOrDefault(s =>
+            string.Equals(s.SessionId, sessionId, StringComparison.OrdinalIgnoreCase));
+        _manualWasPausedWhenSelected = chosen is not null && !chosen.IsPlaying;
+    }
+
+    public void ClearManual()
+    {
+        _manualSessionId = null;
+        _manualWasPausedWhenSelected = false;
+    }
+
+    public MediaSessionSnapshot? SelectActive(
+        IReadOnlyList<MediaSessionSnapshot> sessions,
+        string? windowsCurrentAppId)
+    {
+        if (sessions.Count == 0)
+        {
+            _previousPlayingState.Clear();
+            ClearManual();
+            return null;
+        }
+
+        // 1. Detect any session that just transitioned from Paused/New -> Playing
+        MediaSessionSnapshot? newlyStarted = null;
+        foreach (var session in sessions)
+        {
+            bool wasPlaying = _previousPlayingState.TryGetValue(session.SessionId, out bool prev) && prev;
+            if (session.IsPlaying && !wasPlaying)
+            {
+                // Prefer a newly playing session that isn't already our manual pick
+                if (newlyStarted is null ||
+                    string.Equals(session.SourceAppId, windowsCurrentAppId, StringComparison.OrdinalIgnoreCase))
+                {
+                    newlyStarted = session;
+                }
+            }
+        }
+
+        // Update tracked playing states for next refresh
+        _previousPlayingState.Clear();
+        foreach (var session in sessions)
+        {
+            _previousPlayingState[session.SessionId] = session.IsPlaying;
+        }
+
+        if (newlyStarted is not null)
+        {
+            ClearManual();
+            return newlyStarted;
+        }
+
+        // 2. Respect explicit user session chip selection ONLY while valid:
+        //    - If it's playing, keep it
+        //    - If it was paused when the user clicked it (to inspect/hit play), keep it until another app newly starts playing
+        //    - If it WAS playing and has now paused while another app is playing, automatically yield to the playing app!
+        if (!string.IsNullOrEmpty(_manualSessionId))
+        {
+            var manual = sessions.FirstOrDefault(s =>
+                string.Equals(s.SessionId, _manualSessionId, StringComparison.OrdinalIgnoreCase));
+
+            if (manual is null)
+            {
+                ClearManual();
+            }
+            else if (manual.IsPlaying)
+            {
+                _manualWasPausedWhenSelected = false;
+                return manual;
+            }
+            else if (_manualWasPausedWhenSelected || !sessions.Any(s => s.IsPlaying))
+            {
+                return manual;
+            }
+            else
+            {
+                // Manual session was playing and got paused while another session is actively playing -> auto-switch!
+                ClearManual();
+            }
+        }
+
+        // 3. Default priority: playing Windows-current session -> any playing session -> Windows-current -> first
+        return sessions.FirstOrDefault(s =>
+                   s.IsPlaying && string.Equals(s.SourceAppId, windowsCurrentAppId, StringComparison.OrdinalIgnoreCase))
+               ?? sessions.FirstOrDefault(s => s.IsPlaying)
+               ?? sessions.FirstOrDefault(s =>
+                   string.Equals(s.SourceAppId, windowsCurrentAppId, StringComparison.OrdinalIgnoreCase))
+               ?? sessions[0];
+    }
+}

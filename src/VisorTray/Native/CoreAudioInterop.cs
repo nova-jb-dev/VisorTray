@@ -159,16 +159,38 @@ internal static class CoreAudioInterop
         int QueryHardwareSupport(out uint pdwHardwareSupportMask);
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AudioVolumeNotificationData
+    {
+        public Guid guidEventContext;
+
+        [MarshalAs(UnmanagedType.Bool)]
+        public bool bMuted;
+
+        public float fMasterVolume;
+        public uint nChannels;
+        public float afChannelVolumes;
+    }
+
+    [ComImport]
+    [Guid("657804FA-D6AD-4496-8A60-352752AF4F89")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    public interface IAudioEndpointVolumeCallback
+    {
+        [PreserveSig]
+        int OnNotify(nint pNotifyData);
+    }
+
     [ComImport]
     [Guid("5CDF2C82-841E-4546-9722-0CF74078229A")]
     [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     public interface IAudioEndpointVolume
     {
         [PreserveSig]
-        int RegisterControlChangeNotify(nint pNotify);
+        int RegisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
 
         [PreserveSig]
-        int UnregisterControlChangeNotify(nint pNotify);
+        int UnregisterControlChangeNotify(IAudioEndpointVolumeCallback pNotify);
 
         [PreserveSig]
         int GetChannelCount(out uint pnChannelCount);

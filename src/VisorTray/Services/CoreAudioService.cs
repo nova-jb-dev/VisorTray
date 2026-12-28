@@ -1,23 +1,39 @@
 using System.Runtime.InteropServices;
+using VisorTray.Core.Hud;
 using VisorTray.Core.Media;
 using VisorTray.Native;
 
 namespace VisorTray.Services;
 
-/// <summary>
-/// Manages Windows Core Audio (WASAPI) default render endpoint metering, master volume,
-/// active output device enumeration, and default output device switching.
-/// </summary>
-internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient, IDisposable
+internal sealed class VolumeChangedEventArgs(VolumeHudSnapshot snapshot, bool isFromExpandedSlider) : EventArgs
 {
+    public VolumeHudSnapshot Snapshot { get; } = snapshot;
+    public bool IsFromExpandedSlider { get; } = isFromExpandedSlider;
+}
+
+/// <summary>
+/// Manages Windows Core Audio (WASAPI) default render endpoint metering, event-driven
+/// IAudioEndpointVolumeCallback notifications, master volume/mute, active output device
+/// enumeration, and default output device switching.
+/// </summary>
+internal sealed class CoreAudioService :
+    CoreAudioInterop.IMMNotificationClient,
+    CoreAudioInterop.IAudioEndpointVolumeCallback,
+    IDisposable
+{
+    private static readonly Guid ExpandedSliderEventContext = new("5C013D5A-91C4-4E53-A1C1-77647D27A101");
+    private static readonly Guid PillScrollEventContext = new("5C013D5A-91C4-4E53-A1C1-77647D27A102");
+
     private readonly object _sync = new();
     private CoreAudioInterop.IMMDeviceEnumerator? _enumerator;
     private CoreAudioInterop.IMMDevice? _defaultDevice;
     private CoreAudioInterop.IAudioMeterInformation? _meterInfo;
     private CoreAudioInterop.IAudioEndpointVolume? _endpointVolume;
+    private bool _volumeCallbackRegistered;
     private bool _disposed;
 
     public event EventHandler? AudioDevicesChanged;
+    public event EventHandler<VolumeChangedEventArgs>? VolumeChanged;
 
     public CoreAudioService()
     {
@@ -63,13 +79,13 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
         }
     }
 
-    public (float Level, bool IsMuted) GetMasterVolume()
+    public VolumeHudSnapshot GetMasterVolume()
     {
         lock (_sync)
         {
             if (_disposed || _endpointVolume is null)
             {
-                return (0.5f, false);
+                return new VolumeHudSnapshot(0.5f, false);
             }
 
             try
@@ -78,16 +94,16 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
                 bool muted = false;
                 _endpointVolume.GetMasterVolumeLevelScalar(out level);
                 _endpointVolume.GetMute(out muted);
-                return (Math.Clamp(level, 0f, 1f), muted);
+                return new VolumeHudSnapshot(Math.Clamp(level, 0f, 1f), muted);
             }
             catch
             {
-                return (0.5f, false);
+                return new VolumeHudSnapshot(0.5f, false);
             }
         }
     }
 
-    public void SetMasterVolume(float scalar)
+    public void SetMasterVolume(float scalar, bool fromExpandedSlider = true)
     {
         lock (_sync)
         {
@@ -98,7 +114,7 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
 
             try
             {
-                Guid context = Guid.Empty;
+                Guid context = fromExpandedSlider ? ExpandedSliderEventContext : PillScrollEventContext;
                 _endpointVolume.SetMasterVolumeLevelScalar(Math.Clamp(scalar, 0f, 1f), ref context);
             }
             catch
@@ -108,7 +124,41 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
         }
     }
 
-    public void ToggleMute()
+    public VolumeHudSnapshot AdjustMasterVolumeByWheel(int wheelDelta)
+    {
+        lock (_sync)
+        {
+            if (_disposed || _endpointVolume is null)
+            {
+                return new VolumeHudSnapshot(0.5f, false);
+            }
+
+            try
+            {
+                float current = 0.5f;
+                bool muted = false;
+                _endpointVolume.GetMasterVolumeLevelScalar(out current);
+                _endpointVolume.GetMute(out muted);
+
+                var (nextLevel, nextMuted) = VolumeStepCalculator.ApplyScrollDelta(current, muted, wheelDelta);
+
+                Guid context = PillScrollEventContext;
+                if (nextMuted != muted)
+                {
+                    _endpointVolume.SetMute(nextMuted, ref context);
+                }
+
+                _endpointVolume.SetMasterVolumeLevelScalar(nextLevel, ref context);
+                return new VolumeHudSnapshot(nextLevel, nextMuted);
+            }
+            catch
+            {
+                return GetMasterVolume();
+            }
+        }
+    }
+
+    public void ToggleMute(bool fromExpandedSlider = true)
     {
         lock (_sync)
         {
@@ -121,7 +171,7 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
             {
                 if (_endpointVolume.GetMute(out bool muted) == 0)
                 {
-                    Guid context = Guid.Empty;
+                    Guid context = fromExpandedSlider ? ExpandedSliderEventContext : PillScrollEventContext;
                     _endpointVolume.SetMute(!muted, ref context);
                 }
             }
@@ -289,6 +339,10 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
             if (_defaultDevice.Activate(ref volIid, CoreAudioInterop.ClsCtxAll, nint.Zero, out object volObj) == 0)
             {
                 _endpointVolume = volObj as CoreAudioInterop.IAudioEndpointVolume;
+                if (_endpointVolume is not null && _endpointVolume.RegisterControlChangeNotify(this) == 0)
+                {
+                    _volumeCallbackRegistered = true;
+                }
             }
         }
         catch (Exception ex)
@@ -334,6 +388,12 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
 
     private void ReleaseDefaultEndpointObjects()
     {
+        if (_endpointVolume is not null && _volumeCallbackRegistered)
+        {
+            try { _endpointVolume.UnregisterControlChangeNotify(this); } catch { /* ignore */ }
+            _volumeCallbackRegistered = false;
+        }
+
         ReleaseCom(ref _meterInfo);
         ReleaseCom(ref _endpointVolume);
         ReleaseCom(ref _defaultDevice);
@@ -350,6 +410,29 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
 
             comObject = null;
         }
+    }
+
+    // IAudioEndpointVolumeCallback (fired on Windows Core Audio thread on hardware keys, headset wheels, mixer)
+    public int OnNotify(nint pNotifyData)
+    {
+        if (_disposed || pNotifyData == nint.Zero)
+        {
+            return 0;
+        }
+
+        try
+        {
+            var data = Marshal.PtrToStructure<CoreAudioInterop.AudioVolumeNotificationData>(pNotifyData);
+            var snapshot = new VolumeHudSnapshot(Math.Clamp(data.fMasterVolume, 0f, 1f), data.bMuted);
+            bool fromExpandedSlider = data.guidEventContext == ExpandedSliderEventContext;
+            VolumeChanged?.Invoke(this, new VolumeChangedEventArgs(snapshot, fromExpandedSlider));
+        }
+        catch
+        {
+            // Never throw across COM callback boundary
+        }
+
+        return 0;
     }
 
     // IMMNotificationClient callbacks (called on MTA audio notification thread)
@@ -381,7 +464,6 @@ internal sealed class CoreAudioService : CoreAudioInterop.IMMNotificationClient,
 
     public void OnPropertyValueChanged(string pwstrDeviceId, CoreAudioInterop.PropertyKey key)
     {
-        // Only care about friendly name updates if needed; skip high-frequency property noise
     }
 
     public void Dispose()

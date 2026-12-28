@@ -21,6 +21,9 @@ internal static class NativeMethods
     public const nint HtTransparent = -1;
     public const nint HtClient = 1;
 
+    public const int WmPowerBroadcast = 0x0218;
+    public const int PbtApmPowerStatusChange = 0x000A;
+
     public const int WmDpiChanged = 0x02E0;
     public const int WmHotkey = 0x0312;
 
@@ -259,6 +262,38 @@ internal static class NativeMethods
             scaleY = 1.0;
         }
 
+        return true;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SYSTEM_POWER_STATUS
+    {
+        public byte ACLineStatus;
+        public byte BatteryFlag;
+        public byte BatteryLifePercent;
+        public byte SystemStatusFlag;
+        public uint BatteryLifeTime;
+        public uint BatteryFullLifeTime;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetSystemPowerStatus(out SYSTEM_POWER_STATUS lpSystemPowerStatus);
+
+    public static bool TryGetPowerStatus(out VisorTray.Core.Hud.PowerStatusSnapshot snapshot)
+    {
+        snapshot = default;
+        if (!GetSystemPowerStatus(out var raw))
+        {
+            return false;
+        }
+
+        // BatteryFlag 128 (0x80) = no system battery; 255 = unknown
+        bool hasBattery = (raw.BatteryFlag & 0x80) == 0 && raw.BatteryFlag != 255 && raw.BatteryLifePercent <= 100;
+        bool pluggedIn = raw.ACLineStatus == 1;
+        int pct = raw.BatteryLifePercent <= 100 ? raw.BatteryLifePercent : 100;
+
+        snapshot = new VisorTray.Core.Hud.PowerStatusSnapshot(hasBattery, pluggedIn, pct);
         return true;
     }
 

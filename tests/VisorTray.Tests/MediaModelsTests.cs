@@ -118,12 +118,62 @@ public sealed class MediaModelsTests
         Assert.Equal(VisorVisualState.EdgeStrip, sm.CurrentState);
     }
 
-    private static MediaSessionSnapshot MakeSession(string title, string artist, bool isPlaying) =>
+    [Fact]
+    public void MediaSessionSelector_AutoSwitchesBackToYouTube_WhenSpotifyPausedAndYouTubeResumed()
+    {
+        var selector = new MediaSessionSelector();
+
+        var bravePlaying = MakeSession("YouTube Video", "Channel", isPlaying: true, id: "brave.exe", appId: "brave.exe");
+        var spotifyPlaying = MakeSession("Track 1", "Band", isPlaying: true, id: "Spotify.exe", appId: "Spotify.exe");
+        var spotifyPaused = spotifyPlaying with { IsPlaying = false };
+        var bravePaused = bravePlaying with { IsPlaying = false };
+
+        // 1. Brave YouTube is playing
+        Assert.Equal("brave.exe", selector.SelectActive([bravePlaying], "brave.exe")?.SessionId);
+
+        // 2. Spotify opens and starts playing -> switches to Spotify
+        Assert.Equal("Spotify.exe", selector.SelectActive([bravePaused, spotifyPlaying], "Spotify.exe")?.SessionId);
+
+        // Even if user previously clicked Spotify chip in switcher
+        selector.SelectManual("Spotify.exe", [bravePaused, spotifyPlaying]);
+        Assert.Equal("Spotify.exe", selector.SelectActive([bravePaused, spotifyPlaying], "Spotify.exe")?.SessionId);
+
+        // 3. User pauses Spotify
+        Assert.Equal("Spotify.exe", selector.SelectActive([bravePaused, spotifyPaused], "Spotify.exe")?.SessionId);
+
+        // 4. User resumes Brave YouTube -> MUST auto-switch back to Brave YouTube immediately!
+        Assert.Equal("brave.exe", selector.SelectActive([bravePlaying, spotifyPaused], "Spotify.exe")?.SessionId);
+    }
+
+    [Fact]
+    public void MediaSessionSelector_YieldsFromManualSelection_WhenActivePausesWhileAnotherPlays()
+    {
+        var selector = new MediaSessionSelector();
+
+        var bravePlaying = MakeSession("YouTube Video", "Channel", isPlaying: true, id: "brave.exe", appId: "brave.exe");
+        var spotifyPlaying = MakeSession("Track 1", "Band", isPlaying: true, id: "Spotify.exe", appId: "Spotify.exe");
+        var spotifyPaused = spotifyPlaying with { IsPlaying = false };
+
+        // Both playing, user clicks Spotify chip
+        selector.SelectActive([bravePlaying, spotifyPlaying], "Spotify.exe");
+        selector.SelectManual("Spotify.exe", [bravePlaying, spotifyPlaying]);
+        Assert.Equal("Spotify.exe", selector.SelectActive([bravePlaying, spotifyPlaying], "Spotify.exe")?.SessionId);
+
+        // User pauses Spotify while Brave is still playing -> automatically switches to Brave
+        Assert.Equal("brave.exe", selector.SelectActive([bravePlaying, spotifyPaused], "Spotify.exe")?.SessionId);
+    }
+
+    private static MediaSessionSnapshot MakeSession(
+        string title,
+        string artist,
+        bool isPlaying,
+        string id = "s1",
+        string appId = "Spotify.exe") =>
         new(
-            SessionId: "s1",
-            SourceAppId: "Spotify.exe",
-            AppDisplayName: "Spotify",
-            AppBadgeText: "SPOT",
+            SessionId: id,
+            SourceAppId: appId,
+            AppDisplayName: appId,
+            AppBadgeText: "APP",
             AccentHex: "#1DB954",
             Title: title,
             Artist: artist,

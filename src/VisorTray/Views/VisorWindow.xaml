@@ -26,7 +26,8 @@
                 ClipToBounds="True"
                 MouseEnter="PillSurface_MouseEnter"
                 MouseLeave="PillSurface_MouseLeave"
-                MouseLeftButtonDown="PillSurface_MouseLeftButtonDown">
+                MouseLeftButtonDown="PillSurface_MouseLeftButtonDown"
+                PreviewMouseWheel="PillSurface_PreviewMouseWheel">
             <Border.Effect>
                 <DropShadowEffect Color="#000000"
                                   BlurRadius="18"
@@ -180,6 +181,63 @@
                                            HorizontalAlignment="Center" />
                             </Button>
                         </StackPanel>
+
+                        <!-- Transient Volume / Charging HUD overlay (replaces header during 1.5s volume / power peek) -->
+                        <Grid x:Name="HudPeekOverlay"
+                              Grid.ColumnSpan="3"
+                              Visibility="Collapsed"
+                              VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock x:Name="HudGlyphText"
+                                       Grid.Column="0"
+                                       Text="🔊"
+                                       FontSize="15"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0" />
+
+                            <TextBlock x:Name="HudTitleText"
+                                       Grid.Column="1"
+                                       Text="Volume"
+                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0" />
+
+                            <Border x:Name="HudBarTrack"
+                                    Grid.Column="2"
+                                    Height="7"
+                                    CornerRadius="3.5"
+                                    Background="#26FFFFFF"
+                                    VerticalAlignment="Center"
+                                    ClipToBounds="True">
+                                <Border x:Name="HudBarFill"
+                                        HorizontalAlignment="Left"
+                                        Height="7"
+                                        Width="80"
+                                        CornerRadius="3.5"
+                                        Background="{StaticResource VisorAccentBrush}" />
+                            </Border>
+
+                            <TextBlock x:Name="HudValueText"
+                                       Grid.Column="3"
+                                       Text="50%"
+                                       MinWidth="40"
+                                       TextAlignment="Right"
+                                       FontFamily="Consolas, Segoe UI"
+                                       FontSize="11.5"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource VisorTextSecondaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="10,0,0,0" />
+                        </Grid>
                     </Grid>
 
                     <!-- Expanded body (fades in smoothly as spring expands) -->

@@ -1,3 +1,5 @@
+using VisorTray.Core.QuickLaunch;
+
 namespace VisorTray.Core.Settings;
 
 public enum VisorStyle
@@ -55,13 +57,22 @@ public sealed class VisorSettings
     public bool EnableClipboardHistory { get; set; } = true;
     public bool EnableCalendar { get; set; } = true;
     public bool EnableOmnisearch { get; set; } = true;
+    public bool EnableQuickLaunch { get; set; } = true;
+    public bool EnableScratchpad { get; set; } = true;
+    public bool EnableBluetoothBattery { get; set; } = true;
+    public bool EnableLowBatteryPeek { get; set; } = true;
+    public bool EnableNotificationPing { get; set; } = true;
+    public bool EnableNotificationPeek { get; set; } = false;
+
+    public List<QuickLaunchItem> PinnedQuickLaunchItems { get; set; } = new();
 
     public OmnisearchWebEngine SearchEngine { get; set; } = OmnisearchWebEngine.Google;
 
     /// <summary>
-    /// Auto-remove unpinned Clipboard History items after this many hours (0 = Off/Manual, 6, 24, 168, 720).
+    /// Maximum number of unpinned Clipboard History items to retain (5, 10, or 25).
+    /// Pinned items are always exempt from automatic pruning.
     /// </summary>
-    public int ClipboardRetentionHours { get; set; } = 168;
+    public int ClipboardMaxItems { get; set; } = 25;
 
     /// <summary>
     /// Auto-remove staged File Shelf items after this many hours (0 = Off/Manual, 6, 24, 168, 720).
@@ -72,5 +83,12 @@ public sealed class VisorSettings
     public string? IcsSourcePathOrUrl { get; set; }
     public int PreMeetingAlertMinutes { get; set; } = 5;
 
-    public VisorSettings Clone() => (VisorSettings)MemberwiseClone();
+    public VisorSettings Clone()
+    {
+        var copy = (VisorSettings)MemberwiseClone();
+        copy.PinnedQuickLaunchItems = PinnedQuickLaunchItems is null
+            ? new List<QuickLaunchItem>()
+            : PinnedQuickLaunchItems.Select(item => item.Clone()).ToList();
+        return copy;
+    }
 }

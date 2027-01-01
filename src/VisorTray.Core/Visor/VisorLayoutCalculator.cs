@@ -49,6 +49,8 @@ public static class VisorLayoutCalculator
     public const double EdgeStripHeight = 7.0;
 
     public const double CompactWidth = 246.0;
+    public const double CompactMinimalDotWidth = 60.0;
+    public const double CompactMinimalWithBatteryWidth = 84.0;
     public const double CompactHeight = 34.0;
 
     public const double PeekWidth = 344.0;
@@ -60,13 +62,17 @@ public static class VisorLayoutCalculator
     public const double TimerCompletePeekWidth = 412.0;
     public const double TimerCompletePeekHeight = 52.0;
 
+    public const double NotificationPeekWidth = 410.0;
+    public const double NotificationPeekHeight = 52.0;
+
     public const double ExpandedWidth = 480.0;
     public const double ExpandedHeight = 296.0;
 
     public static VisorTargetMetrics GetTargetMetrics(
         VisorVisualState state,
         VisorStyle style,
-        VisorTray.Core.Hud.VisorHudKind activeHudKind = VisorTray.Core.Hud.VisorHudKind.None)
+        VisorTray.Core.Hud.VisorHudKind activeHudKind = VisorTray.Core.Hud.VisorHudKind.None,
+        double? compactWidthOverride = null)
     {
         bool floating = style == VisorStyle.FloatingCapsule;
 
@@ -87,6 +93,18 @@ public static class VisorLayoutCalculator
             return new VisorTargetMetrics(
                 Width: TimerCompletePeekWidth,
                 Height: TimerCompletePeekHeight,
+                TopOffset: floating ? FloatingTopMargin : 0.0,
+                CornerRadiusTop: floating ? 20.0 : 0.0,
+                CornerRadiusBottom: 20.0,
+                Opacity: 1.0,
+                ExpandedContentOpacity: 0.0);
+        }
+
+        if (state == VisorVisualState.Peek && activeHudKind == VisorTray.Core.Hud.VisorHudKind.NotificationPeek)
+        {
+            return new VisorTargetMetrics(
+                Width: NotificationPeekWidth,
+                Height: NotificationPeekHeight,
                 TopOffset: floating ? FloatingTopMargin : 0.0,
                 CornerRadiusTop: floating ? 20.0 : 0.0,
                 CornerRadiusBottom: 20.0,
@@ -115,7 +133,7 @@ public static class VisorLayoutCalculator
                 ExpandedContentOpacity: 0.0),
 
             VisorVisualState.Compact => new VisorTargetMetrics(
-                Width: CompactWidth,
+                Width: compactWidthOverride is > 0 ? compactWidthOverride.Value : CompactWidth,
                 Height: CompactHeight,
                 TopOffset: floating ? FloatingTopMargin : 0.0,
                 CornerRadiusTop: floating ? 17.0 : 0.0,
@@ -170,7 +188,8 @@ public static class VisorLayoutCalculator
         VisorFrameState currentFrame,
         VisorVisualState state,
         VisorStyle style,
-        double canvasWidth = CanvasWidth)
+        double canvasWidth = CanvasWidth,
+        double? compactWidthOverride = null)
     {
         if (state == VisorVisualState.Hidden)
         {
@@ -178,7 +197,7 @@ public static class VisorLayoutCalculator
         }
 
         const double cushion = 8.0;
-        VisorTargetMetrics target = GetTargetMetrics(state, style);
+        VisorTargetMetrics target = GetTargetMetrics(state, style, compactWidthOverride: compactWidthOverride);
 
         double effectiveWidth = Math.Max(currentFrame.Width, target.Width) + (cushion * 2.0);
         double effectiveBottom = Math.Max(

@@ -280,44 +280,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
-
-        <!-- Slim Dark Custom ScrollBar -->
-        <Style TargetType="ScrollBar">
-            <Setter Property="Width" Value="8" />
-            <Setter Property="MinWidth" Value="8" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ScrollBar">
-                        <Grid Background="Transparent" Margin="0,4">
-                            <Track x:Name="PART_Track" IsDirectionReversed="True">
-                                <Track.Thumb>
-                                    <Thumb>
-                                        <Thumb.Template>
-                                            <ControlTemplate TargetType="Thumb">
-                                                <Border x:Name="ThumbRect"
-                                                        Width="6"
-                                                        CornerRadius="3"
-                                                        Background="#30FFFFFF"
-                                                        HorizontalAlignment="Center" />
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="ThumbRect" Property="Background" Value="#6038BDF8" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsDragging" Value="True">
-                                                        <Setter TargetName="ThumbRect" Property="Background" Value="#FF38BDF8" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Thumb.Template>
-                                    </Thumb>
-                                </Track.Thumb>
-                            </Track>
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
     </Window.Resources>
 
     <!-- Outer rounded dark window frame -->
@@ -450,560 +412,773 @@
                 </Grid>
             </Border>
 
-            <!-- Body container: Settings ScrollViewer OR RecordReport-style User Guide -->
+            <!-- Body container: Settings (Search Bar + ScrollViewer) OR RecordReport-style User Guide -->
             <Grid Grid.Row="1">
-                <ScrollViewer x:Name="SettingsScrollViewer" VerticalScrollBarVisibility="Auto" Padding="18,2,14,18">
-                <StackPanel Margin="0,0,4,0">
-                    <!-- APPEARANCE & BEHAVIOR -->
-                    <TextBlock Text="APPEARANCE &amp; BEHAVIOR" Style="{StaticResource SectionHeaderStyle}" Margin="2,12,0,6" />
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Visor Style" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Flush top notch or floating pill" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="StyleCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Flush Top-Edge" Tag="FlushTopEdge" />
-                                    <ComboBoxItem Content="Floating Capsule" Tag="FloatingCapsule" />
-                                </ComboBox>
-                            </Grid>
+                <Grid x:Name="SettingsViewRoot">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Idle Mode" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Always visible or auto-hide strip" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="IdleModeCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Compact Pill" Tag="CompactPill" />
-                                    <ComboBoxItem Content="Auto-Hide Edge Strip" Tag="AutoHideEdgeStrip" />
-                                </ComboBox>
-                            </Grid>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Reduce Motion" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Instant transitions without spring animation" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="ReduceMotionCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Auto-Hide in Fullscreen" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Hide during games and fullscreen video" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="HideFullscreenCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
+                    <!-- Pinned Live Settings Search Bar -->
+                    <Border Grid.Row="0"
+                            Background="#FF0C111D"
+                            BorderBrush="#14FFFFFF"
+                            BorderThickness="0,0,0,1"
+                            Padding="18,10,18,10">
+                        <Border x:Name="SettingsSearchBorder"
+                                Background="#FF0D1320"
+                                BorderBrush="#28FFFFFF"
+                                BorderThickness="1"
+                                CornerRadius="9"
+                                Padding="10,6">
                             <Grid>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Start with Windows" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Launch quietly in your system tray" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="StartWithWindowsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="StartWithWindowsCheck_Click" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
 
-                    <!-- UPDATES -->
-                    <TextBlock Text="UPDATES" Style="{StaticResource SectionHeaderStyle}" />
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                        <TextBlock x:Name="SettingsVersionText"
-                                                   Text="VisorTray v0.2.1"
-                                                   Style="{StaticResource SettingLabelStyle}" />
-                                        <Border x:Name="SettingsInstallModeBadge"
-                                                Background="#1F38BDF8"
-                                                CornerRadius="5"
-                                                Padding="6,1.5"
-                                                Margin="8,0,0,0"
-                                                VerticalAlignment="Center">
-                                            <TextBlock x:Name="SettingsInstallModeText"
-                                                       Text="Installed"
-                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                       FontSize="9.5"
-                                                       FontWeight="SemiBold"
-                                                       Foreground="#FF38BDF8" />
-                                        </Border>
-                                    </StackPanel>
-                                    <TextBlock x:Name="SettingsLastCheckText"
-                                               Text="Not checked yet."
-                                               Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <Button x:Name="CheckUpdatesNowButton"
-                                        Grid.Column="1"
-                                        Content="Check now"
-                                        Style="{StaticResource VisorPillChipButtonStyle}"
-                                        Padding="11,6"
-                                        VerticalAlignment="Center"
-                                        Click="CheckUpdatesNowButton_Click" />
-                            </Grid>
+                                <TextBlock Grid.Column="0"
+                                           Text="🔍"
+                                           FontFamily="Segoe UI Emoji, Segoe UI Symbol, Segoe UI"
+                                           FontSize="12"
+                                           Foreground="#FF64748B"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0"
+                                           IsHitTestVisible="False" />
 
-                            <Grid Margin="0,0,0,4">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Check for updates once a day" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Verifies signed releases in the background without slowing start-up" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="CheckUpdatesCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <!-- Waiting / Ready Signed Update Panel (always reachable even after clicking Later) -->
-                            <Border x:Name="SettingsUpdateActionPanel"
-                                    Visibility="Collapsed"
-                                    Margin="0,10,0,0"
-                                    Background="#1822C55E"
-                                    BorderBrush="#4422C55E"
-                                    BorderThickness="1"
-                                    CornerRadius="10"
-                                    Padding="12,10">
-                                <StackPanel>
-                                    <TextBlock x:Name="SettingsUpdateHeadlineText"
-                                               Text="Version 0.0.0 available"
+                                <Grid Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock x:Name="SettingsSearchPlaceholder"
+                                               Text="Search settings… (Ctrl+F)"
                                                FontFamily="Segoe UI Variable Text, Segoe UI"
                                                FontSize="12"
-                                               FontWeight="SemiBold"
-                                               Foreground="#FF4ADE80"
-                                               TextWrapping="Wrap" />
-                                    <TextBlock x:Name="SettingsUpdateDetailText"
-                                               Text="Signed update verified."
-                                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                                               FontSize="10.5"
-                                               Foreground="#FFCBD5E1"
-                                               TextWrapping="Wrap"
-                                               Margin="0,2,0,8" />
-
-                                    <Border x:Name="SettingsUpdateProgressTrack"
-                                            Visibility="Collapsed"
-                                            Height="6"
-                                            CornerRadius="3"
-                                            Background="#24FFFFFF"
-                                            Margin="0,0,0,8"
-                                            ClipToBounds="True">
-                                        <Border x:Name="SettingsUpdateProgressFill"
-                                                HorizontalAlignment="Left"
-                                                Height="6"
-                                                Width="0"
-                                                CornerRadius="3"
-                                                Background="#FF22C55E" />
-                                    </Border>
-
-                                    <StackPanel Orientation="Horizontal">
-                                        <Button x:Name="SettingsUpdatePrimaryButton"
-                                                Content="Download update"
-                                                Style="{StaticResource VisorPillChipButtonStyle}"
-                                                Background="#3322C55E"
-                                                Foreground="#FF4ADE80"
-                                                Padding="12,5.5"
-                                                FontSize="11"
-                                                FontWeight="SemiBold"
-                                                Margin="0,0,7,0"
-                                                Click="SettingsUpdatePrimaryButton_Click" />
-                                        <Button x:Name="SettingsUpdateWhatsNewButton"
-                                                Content="What's new"
-                                                Style="{StaticResource VisorPillChipButtonStyle}"
-                                                Padding="10,5.5"
-                                                FontSize="11"
-                                                Margin="0,0,7,0"
-                                                Click="SettingsUpdateWhatsNewButton_Click" />
-                                        <Button x:Name="SettingsUpdateLaterButton"
-                                                Content="Later"
-                                                Style="{StaticResource VisorTabButtonStyle}"
-                                                Padding="8,5.5"
-                                                FontSize="11"
-                                                Click="SettingsUpdateLaterButton_Click" />
-                                    </StackPanel>
-
-                                    <TextBlock x:Name="SettingsUpdateErrorText"
-                                               Visibility="Collapsed"
-                                               Margin="0,7,0,0"
-                                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                                               FontSize="10.5"
-                                               Foreground="#FFFBBF24"
-                                               TextWrapping="Wrap" />
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- GLOBAL SHORTCUTS -->
-                    <TextBlock Text="GLOBAL SHORTCUTS" Style="{StaticResource SectionHeaderStyle}" />
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Toggle Visor" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Expand or collapse from any app" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="ToggleHotkeyButton"
-                                            Style="{StaticResource VisorPillChipButtonStyle}"
-                                            MinWidth="128"
-                                            Padding="10,6"
-                                            Content="Ctrl+Alt+Space"
-                                            Click="ToggleHotkeyButton_Click" />
-                                    <Button Content="Reset"
-                                            Style="{StaticResource VisorTabButtonStyle}"
-                                            Margin="6,0,0,0"
-                                            Padding="6,4"
-                                            FontSize="10.5"
-                                            Click="ResetToggleHotkey_Click" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Open Clipboard History" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Jump straight to Clipboard tab" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="ClipboardHotkeyButton"
-                                            Style="{StaticResource VisorPillChipButtonStyle}"
-                                            MinWidth="128"
-                                            Padding="10,6"
-                                            Content="Ctrl+Alt+V"
-                                            Click="ClipboardHotkeyButton_Click" />
-                                    <Button Content="Reset"
-                                            Style="{StaticResource VisorTabButtonStyle}"
-                                            Margin="6,0,0,0"
-                                            Padding="6,4"
-                                            FontSize="10.5"
-                                            Click="ResetClipboardHotkey_Click" />
-                                </StackPanel>
-                            </Grid>
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Open Omnisearch" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Launch apps, calculator, and quick actions" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Button x:Name="OmnisearchHotkeyButton"
-                                            Style="{StaticResource VisorPillChipButtonStyle}"
-                                            MinWidth="128"
-                                            Padding="10,6"
-                                            Content="Ctrl+Alt+K"
-                                            Click="OmnisearchHotkeyButton_Click" />
-                                    <Button Content="Reset"
-                                            Style="{StaticResource VisorTabButtonStyle}"
-                                            Margin="6,0,0,0"
-                                            Padding="6,4"
-                                            FontSize="10.5"
-                                            Click="ResetOmnisearchHotkey_Click" />
-                                </StackPanel>
-                            </Grid>
-
-                            <TextBlock x:Name="HotkeyStatusText"
-                                       Visibility="Collapsed"
-                                       Margin="0,10,0,0"
-                                       FontFamily="Segoe UI Variable Text, Segoe UI"
-                                       FontSize="11"
-                                       Foreground="#FFFBBF24"
-                                       TextWrapping="Wrap" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- PRIVACY -->
-                    <TextBlock Text="PRIVACY" Style="{StaticResource SectionHeaderStyle}" />
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Hide from Screen Capture" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Keep visor invisible in screenshots and screen shares" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="ExcludeCaptureCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Privacy Mode" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Mask clipboard text and image previews" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="PrivacyModeCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- MODULES & RETENTION -->
-                    <TextBlock Text="MODULES &amp; RETENTION" Style="{StaticResource SectionHeaderStyle}" />
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Now Playing" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
-                                <CheckBox x:Name="EnableNowPlayingCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Volume HUD &amp; Scroll Volume" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
-                                <CheckBox x:Name="EnableVolumeHudCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Charging &amp; Battery Peek" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
-                                <CheckBox x:Name="EnableChargingPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Device Connect / Disconnect Peek" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Brief heads-up when headphones, mics, or USB gear connect or disconnect" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="EnableDeviceConnectedPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Mic &amp; Webcam Active Indicator" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Subtle pill indicator when apps use your mic or camera" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="EnableMediaPrivacyIndicatorsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Border Height="1" Background="#14FFFFFF" Margin="0,2,0,12" />
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Temporary File Shelf" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
-                                <CheckBox x:Name="EnableFileShelfCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Downloads Watcher Peek" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Peek newly downloaded files with Add to Shelf, Copy, or Open" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="EnableDownloadsWatcherCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="File Shelf Auto-Remove" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Clear staged copies automatically" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="ShelfRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Off (Manual only)" Tag="0" />
-                                    <ComboBoxItem Content="6 Hours" Tag="6" />
-                                    <ComboBoxItem Content="24 Hours" Tag="24" />
-                                    <ComboBoxItem Content="7 Days" Tag="168" />
-                                    <ComboBoxItem Content="30 Days" Tag="720" />
-                                </ComboBox>
-                            </Grid>
-
-                            <Border Height="1" Background="#14FFFFFF" Margin="0,0,0,12" />
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Clipboard History" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
-                                <CheckBox x:Name="EnableClipboardCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Clipboard Retention" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Pinned items are always kept" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="ClipboardRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Off (Manual only)" Tag="0" />
-                                    <ComboBoxItem Content="6 Hours" Tag="6" />
-                                    <ComboBoxItem Content="24 Hours" Tag="24" />
-                                    <ComboBoxItem Content="7 Days" Tag="168" />
-                                    <ComboBoxItem Content="30 Days" Tag="720" />
-                                </ComboBox>
-                            </Grid>
-
-                            <Border Height="1" Background="#14FFFFFF" Margin="0,12,0,12" />
-
-                            <Grid Margin="0,0,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Omnisearch Command Bar" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Local app launcher, calculator, clipboard jump, and web actions" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <CheckBox x:Name="EnableOmnisearchCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Default Web Search Engine" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Used only when executing 'search &lt;prompt&gt;'" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="SearchEngineCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Google" Tag="Google" />
-                                    <ComboBoxItem Content="DuckDuckGo" Tag="DuckDuckGo" />
-                                    <ComboBoxItem Content="Bing" Tag="Bing" />
-                                    <ComboBoxItem Content="Brave Search" Tag="Brave" />
-                                </ComboBox>
-                            </Grid>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- CALENDAR -->
-                    <TextBlock Text="OUTLOOK CALENDAR" Style="{StaticResource SectionHeaderStyle}" />
-                    <Border Style="{StaticResource CardBorderStyle}">
-                        <StackPanel>
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="Enable Calendar" Style="{StaticResource SettingLabelStyle}" Margin="0,0,16,0" />
-                                <CheckBox x:Name="EnableCalendarCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
-                            </Grid>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Calendar Source" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Classic Outlook (local) or .ics file" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="CalendarProviderCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Classic Outlook" Tag="ClassicOutlook" />
-                                    <ComboBoxItem Content="Local / URL .ics File" Tag="IcsFallback" />
-                                    <ComboBoxItem Content="Disabled" Tag="Disabled" />
-                                </ComboBox>
-                            </Grid>
-
-                            <Grid Margin="0,0,0,12">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Pre-Meeting Peek" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Alert with 1-click Join before start" Style="{StaticResource SettingSubLabelStyle}" />
-                                </StackPanel>
-                                <ComboBox x:Name="PreMeetingAlertCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
-                                    <ComboBoxItem Content="Off" Tag="0" />
-                                    <ComboBoxItem Content="2 minutes before" Tag="2" />
-                                    <ComboBoxItem Content="5 minutes before" Tag="5" />
-                                    <ComboBoxItem Content="10 minutes before" Tag="10" />
-                                    <ComboBoxItem Content="15 minutes before" Tag="15" />
-                                </ComboBox>
-                            </Grid>
-
-                            <StackPanel>
-                                <TextBlock Text="Optional .ics File or URL" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6" />
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="IcsPathTextBox"
-                                             Grid.Column="0"
-                                             Style="{StaticResource DarkTextBoxStyle}"
-                                             LostFocus="IcsPathTextBox_LostFocus" />
-                                    <Button Grid.Column="1"
-                                            Content="Browse…"
-                                            Style="{StaticResource VisorPillChipButtonStyle}"
-                                            Margin="8,0,0,0"
-                                            Padding="12,6"
-                                            Click="BrowseIcsButton_Click" />
+                                               Foreground="#FF64748B"
+                                               VerticalAlignment="Center"
+                                               IsHitTestVisible="False" />
+                                    <TextBox x:Name="SettingsSearchBox"
+                                             Background="Transparent"
+                                             Foreground="#FFF8FAFC"
+                                             CaretBrush="#FF38BDF8"
+                                             BorderThickness="0"
+                                             Padding="0"
+                                             FontFamily="Segoe UI Variable Text, Segoe UI"
+                                             FontSize="12"
+                                             VerticalContentAlignment="Center"
+                                             TextChanged="SettingsSearchBox_TextChanged"
+                                             GotKeyboardFocus="SettingsSearchBox_FocusChanged"
+                                             LostKeyboardFocus="SettingsSearchBox_FocusChanged" />
                                 </Grid>
+
+                                <Button x:Name="ClearSettingsSearchButton"
+                                        Grid.Column="2"
+                                        Content="✕"
+                                        Visibility="Collapsed"
+                                        Style="{StaticResource VisorCloseButtonStyle}"
+                                        Width="20"
+                                        Height="20"
+                                        FontSize="10"
+                                        Margin="6,0,0,0"
+                                        ToolTip="Clear search (Esc)"
+                                        Click="ClearSettingsSearchButton_Click" />
+                            </Grid>
+                        </Border>
+                    </Border>
+
+                    <ScrollViewer x:Name="SettingsScrollViewer"
+                                  Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Padding="18,2,14,18">
+                        <StackPanel x:Name="SettingsSectionsHost" Margin="0,0,4,0">
+
+                            <!-- 1. APPEARANCE & BEHAVIOR -->
+                            <StackPanel x:Name="SectionAppearance" Tag="section:appearance behavior layout theme style pill notch">
+                                <TextBlock Text="APPEARANCE &amp; BEHAVIOR" Style="{StaticResource SectionHeaderStyle}" Margin="2,10,0,6" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:visor style flush top edge floating capsule notch pill">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Visor Style" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Flush top notch or floating pill" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="StyleCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Flush Top-Edge" Tag="FlushTopEdge" />
+                                                <ComboBoxItem Content="Floating Capsule" Tag="FloatingCapsule" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:idle mode compact pill auto-hide edge strip autohide">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Idle Mode" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Always visible or auto-hide strip" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="IdleModeCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Compact Pill" Tag="CompactPill" />
+                                                <ComboBoxItem Content="Auto-Hide Edge Strip" Tag="AutoHideEdgeStrip" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:reduce motion animation spring instant accessibility">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Reduce Motion" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Instant transitions without spring animation" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="ReduceMotionCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:auto-hide fullscreen games video youtube">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Auto-Hide in Fullscreen" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Hide during games and fullscreen video" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="HideFullscreenCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Tag="row:start with windows startup boot login tray">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Start with Windows" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Launch quietly in your system tray" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="StartWithWindowsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="StartWithWindowsCheck_Click" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 2. UPDATES -->
+                            <StackPanel x:Name="SectionUpdates" Tag="section:updates version release download install signed">
+                                <TextBlock Text="UPDATES" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,10" Tag="row:updates version check now portable installed release">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="SettingsVersionText"
+                                                               Text="VisorTray v0.3.0"
+                                                               Style="{StaticResource SettingLabelStyle}" />
+                                                    <Border x:Name="SettingsInstallModeBadge"
+                                                            Background="#1F38BDF8"
+                                                            CornerRadius="5"
+                                                            Padding="6,1.5"
+                                                            Margin="8,0,0,0"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock x:Name="SettingsInstallModeText"
+                                                                   Text="Installed"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="9.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="#FF38BDF8" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock x:Name="SettingsLastCheckText"
+                                                           Text="Not checked yet."
+                                                           Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <Button x:Name="CheckUpdatesNowButton"
+                                                    Grid.Column="1"
+                                                    Content="Check now"
+                                                    Style="{StaticResource VisorPillChipButtonStyle}"
+                                                    Padding="11,6"
+                                                    VerticalAlignment="Center"
+                                                    Click="CheckUpdatesNowButton_Click" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,4" Tag="row:check for updates once a day automatic background signed">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Check for updates once a day" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Verifies signed releases in the background without slowing start-up" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="CheckUpdatesCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <!-- Waiting / Ready Signed Update Panel (always reachable even after clicking Later) -->
+                                        <Border x:Name="SettingsUpdateActionPanel"
+                                                Visibility="Collapsed"
+                                                Margin="0,10,0,0"
+                                                Background="#1822C55E"
+                                                BorderBrush="#4422C55E"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="12,10">
+                                            <StackPanel>
+                                                <TextBlock x:Name="SettingsUpdateHeadlineText"
+                                                           Text="Version 0.0.0 available"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="12"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#FF4ADE80"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock x:Name="SettingsUpdateDetailText"
+                                                           Text="Signed update verified."
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="10.5"
+                                                           Foreground="#FFCBD5E1"
+                                                           TextWrapping="Wrap"
+                                                           Margin="0,2,0,8" />
+
+                                                <Border x:Name="SettingsUpdateProgressTrack"
+                                                        Visibility="Collapsed"
+                                                        Height="6"
+                                                        CornerRadius="3"
+                                                        Background="#24FFFFFF"
+                                                        Margin="0,0,0,8"
+                                                        ClipToBounds="True">
+                                                    <Border x:Name="SettingsUpdateProgressFill"
+                                                            HorizontalAlignment="Left"
+                                                            Height="6"
+                                                            Width="0"
+                                                            CornerRadius="3"
+                                                            Background="#FF22C55E" />
+                                                </Border>
+
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Button x:Name="SettingsUpdatePrimaryButton"
+                                                            Content="Download update"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Background="#3322C55E"
+                                                            Foreground="#FF4ADE80"
+                                                            Padding="12,5.5"
+                                                            FontSize="11"
+                                                            FontWeight="SemiBold"
+                                                            Margin="0,0,7,0"
+                                                            Click="SettingsUpdatePrimaryButton_Click" />
+                                                    <Button x:Name="SettingsUpdateWhatsNewButton"
+                                                            Content="What's new"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="10,5.5"
+                                                            FontSize="11"
+                                                            Margin="0,0,7,0"
+                                                            Click="SettingsUpdateWhatsNewButton_Click" />
+                                                    <Button x:Name="SettingsUpdateLaterButton"
+                                                            Content="Later"
+                                                            Style="{StaticResource VisorTabButtonStyle}"
+                                                            Padding="8,5.5"
+                                                            FontSize="11"
+                                                            Click="SettingsUpdateLaterButton_Click" />
+                                                </StackPanel>
+
+                                                <TextBlock x:Name="SettingsUpdateErrorText"
+                                                           Visibility="Collapsed"
+                                                           Margin="0,7,0,0"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="10.5"
+                                                           Foreground="#FFFBBF24"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 3. GLOBAL SHORTCUTS -->
+                            <StackPanel x:Name="SectionShortcuts" Tag="section:global shortcuts hotkeys keybinds keyboard">
+                                <TextBlock Text="GLOBAL SHORTCUTS" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:toggle visor hotkey shortcut keybind ctrl alt space">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Toggle Visor" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Expand or collapse from any app" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="ToggleHotkeyButton"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        MinWidth="128"
+                                                        Padding="10,6"
+                                                        Content="Ctrl+Alt+Space"
+                                                        Click="ToggleHotkeyButton_Click" />
+                                                <Button Content="Reset"
+                                                        Style="{StaticResource VisorTabButtonStyle}"
+                                                        Margin="6,0,0,0"
+                                                        Padding="6,4"
+                                                        FontSize="10.5"
+                                                        Click="ResetToggleHotkey_Click" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:open clipboard history hotkey shortcut keybind ctrl alt v">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Open Clipboard History" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Jump straight to Clipboard tab" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="ClipboardHotkeyButton"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        MinWidth="128"
+                                                        Padding="10,6"
+                                                        Content="Ctrl+Alt+V"
+                                                        Click="ClipboardHotkeyButton_Click" />
+                                                <Button Content="Reset"
+                                                        Style="{StaticResource VisorTabButtonStyle}"
+                                                        Margin="6,0,0,0"
+                                                        Padding="6,4"
+                                                        FontSize="10.5"
+                                                        Click="ResetClipboardHotkey_Click" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <Grid Tag="row:open omnisearch hotkey shortcut keybind launcher calculator ctrl alt k">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Open Omnisearch" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Launch apps, calculator, and quick actions" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="OmnisearchHotkeyButton"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        MinWidth="128"
+                                                        Padding="10,6"
+                                                        Content="Ctrl+Alt+K"
+                                                        Click="OmnisearchHotkeyButton_Click" />
+                                                <Button Content="Reset"
+                                                        Style="{StaticResource VisorTabButtonStyle}"
+                                                        Margin="6,0,0,0"
+                                                        Padding="6,4"
+                                                        FontSize="10.5"
+                                                        Click="ResetOmnisearchHotkey_Click" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock x:Name="HotkeyStatusText"
+                                                   Visibility="Collapsed"
+                                                   Margin="0,10,0,0"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="11"
+                                                   Foreground="#FFFBBF24"
+                                                   TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 4. PRIVACY & SECURITY -->
+                            <StackPanel x:Name="SectionPrivacy" Tag="section:privacy security capture microphone webcam camera">
+                                <TextBlock Text="PRIVACY &amp; SECURITY" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:hide from screen capture screenshots screen share teams zoom obs">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Hide from Screen Capture" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Keep visor invisible in screenshots and screen shares" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="ExcludeCaptureCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:privacy mode mask clipboard notifications hide previews">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Privacy Mode" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Mask clipboard previews and notification peeks" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="PrivacyModeCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Tag="row:mic webcam camera active indicator dot orange green recording">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Mic &amp; Webcam Active Indicator" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Subtle pill indicator when apps use your mic or camera" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableMediaPrivacyIndicatorsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 5. MEDIA & QUICK LAUNCH -->
+                            <StackPanel x:Name="SectionMedia" Tag="section:media now playing audio volume quick launch pins bookmarks">
+                                <TextBlock Text="MEDIA &amp; QUICK LAUNCH" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:now playing media spotify youtube music player controls">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Now Playing" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Live artwork, waveform, and playback controls for active media" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableNowPlayingCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:quick launch dock pinned apps browser bookmarks empty state">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Quick Launch Dock" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Show up to 5 pinned apps or browser bookmarks when nothing is playing" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableQuickLaunchCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Tag="row:volume hud scroll wheel sound audio slider">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Volume HUD &amp; Scroll Volume" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Compact volume bar and mouse-wheel volume adjustment on the pill" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableVolumeHudCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 6. NOTIFICATIONS & PEEKS -->
+                            <StackPanel x:Name="SectionNotifications" Tag="section:notifications peeks alerts pulse toast bluetooth battery charging device">
+                                <TextBlock Text="NOTIFICATIONS &amp; PEEKS" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,10" Tag="row:pulse on notification windows toast green ring alert ping">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Pulse on Notification" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Outward green pulse around the visor when a Windows notification arrives" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableNotificationPingCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid x:Name="NotificationPeekSettingRow" Margin="14,0,0,12" Tag="row:3-second notification peek preview expand toast">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="3-Second Notification Peek" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Expand the pill for 3 seconds to preview the notification alongside the green pulse" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableNotificationPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:charging battery peek laptop power ac charger">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Charging &amp; Battery Peek" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Brief heads-up when your charger plugs in or unplugs" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableChargingPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:device connect disconnect peek headphones usb mic peripheral">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Device Connect / Disconnect Peek" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Brief heads-up when headphones, mics, or USB gear connect or disconnect" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableDeviceConnectedPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:bluetooth battery badges ring headphones mouse keyboard audio switcher">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Bluetooth Battery Badges" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Show live battery levels on the pill and next to Bluetooth audio devices" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableBluetoothBatteryCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Tag="row:bluetooth low-battery peek 20% alert headphones mouse keyboard">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Bluetooth Low-Battery Peek" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Brief heads-up when a connected Bluetooth peripheral drops to 20% or below" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableLowBatteryPeekCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 7. FILE SHELF & DOWNLOADS -->
+                            <StackPanel x:Name="SectionShelf" Tag="section:file shelf drag drop downloads watcher retention">
+                                <TextBlock Text="FILE SHELF &amp; DOWNLOADS" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:temporary file shelf drag drop stage files">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Temporary File Shelf" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Drop files onto the visor to hold and drag them into other apps" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableFileShelfCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:downloads watcher peek browser file downloaded">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Downloads Watcher Peek" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Peek newly downloaded files with Add to Shelf, Copy, or Open" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableDownloadsWatcherCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Tag="row:file shelf auto-remove retention clear hours days">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="File Shelf Auto-Remove" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Clear staged copies automatically" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="ShelfRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Off (Manual only)" Tag="0" />
+                                                <ComboBoxItem Content="6 Hours" Tag="6" />
+                                                <ComboBoxItem Content="24 Hours" Tag="24" />
+                                                <ComboBoxItem Content="7 Days" Tag="168" />
+                                                <ComboBoxItem Content="30 Days" Tag="720" />
+                                            </ComboBox>
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 8. CLIPBOARD, OMNISEARCH & NOTES -->
+                            <StackPanel x:Name="SectionProductivity" Tag="section:clipboard history retention omnisearch search engine scratchpad notes">
+                                <TextBlock Text="CLIPBOARD, OMNISEARCH &amp; NOTES" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:clipboard history copy paste sqlite">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Clipboard History" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Keep recent text, colours, screenshots, and files locally" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableClipboardCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:clipboard retention limit max items 5 10 25 pinned">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Clipboard Retention" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Pinned items are always kept" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="ClipboardRetentionCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Last 5 items" Tag="5" />
+                                                <ComboBoxItem Content="Last 10 items" Tag="10" />
+                                                <ComboBoxItem Content="Last 25 items" Tag="25" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:omnisearch command bar launcher calculator actions">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Omnisearch Command Bar" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Local app launcher, calculator, clipboard jump, and web actions" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableOmnisearchCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:default web search engine google duckduckgo bing brave">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Default Web Search Engine" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Used only when executing 'search &lt;prompt&gt;'" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="SearchEngineCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Google" Tag="Google" />
+                                                <ComboBoxItem Content="DuckDuckGo" Tag="DuckDuckGo" />
+                                                <ComboBoxItem Content="Bing" Tag="Bing" />
+                                                <ComboBoxItem Content="Brave Search" Tag="Brave" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Grid Tag="row:scratchpad notes tab quick append text">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Scratchpad Notes Tab" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Persistent local Notes tab and 'note &lt;text&gt;' quick-append in Omnisearch" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableScratchpadCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- 9. OUTLOOK CALENDAR -->
+                            <StackPanel x:Name="SectionCalendar" Tag="section:outlook calendar meetings teams ics">
+                                <TextBlock Text="OUTLOOK CALENDAR" Style="{StaticResource SectionHeaderStyle}" />
+                                <Border Style="{StaticResource CardBorderStyle}">
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,12" Tag="row:enable calendar outlook schedule meetings">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Enable Calendar" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Show today's agenda and upcoming meeting countdowns" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <CheckBox x:Name="EnableCalendarCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:calendar source classic outlook ics file url provider">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Calendar Source" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Classic Outlook (local) or .ics file" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="CalendarProviderCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Classic Outlook" Tag="ClassicOutlook" />
+                                                <ComboBoxItem Content="Local / URL .ics File" Tag="IcsFallback" />
+                                                <ComboBoxItem Content="Disabled" Tag="Disabled" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <Grid Margin="0,0,0,12" Tag="row:pre-meeting peek alert join teams minutes">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Pre-Meeting Peek" Style="{StaticResource SettingLabelStyle}" />
+                                                <TextBlock Text="Alert with 1-click Join before start" Style="{StaticResource SettingSubLabelStyle}" />
+                                            </StackPanel>
+                                            <ComboBox x:Name="PreMeetingAlertCombo" Grid.Column="1" Style="{StaticResource DarkComboBoxStyle}" SelectionChanged="SettingControl_Changed">
+                                                <ComboBoxItem Content="Off" Tag="0" />
+                                                <ComboBoxItem Content="2 minutes before" Tag="2" />
+                                                <ComboBoxItem Content="5 minutes before" Tag="5" />
+                                                <ComboBoxItem Content="10 minutes before" Tag="10" />
+                                                <ComboBoxItem Content="15 minutes before" Tag="15" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <StackPanel Tag="row:optional ics file url path browse icalendar">
+                                            <TextBlock Text="Optional .ics File or URL" Style="{StaticResource SettingLabelStyle}" Margin="0,0,0,6" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox x:Name="IcsPathTextBox"
+                                                         Grid.Column="0"
+                                                         Style="{StaticResource DarkTextBoxStyle}"
+                                                         LostFocus="IcsPathTextBox_LostFocus" />
+                                                <Button Grid.Column="1"
+                                                        Content="Browse…"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        Margin="8,0,0,0"
+                                                        Padding="12,6"
+                                                        Click="BrowseIcsButton_Click" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+
+                            <!-- Empty state when search matches zero settings -->
+                            <StackPanel x:Name="SettingsNoResultsPanel"
+                                        Visibility="Collapsed"
+                                        HorizontalAlignment="Center"
+                                        Margin="0,48,0,24">
+                                <TextBlock x:Name="SettingsNoResultsText"
+                                           Text="No settings match your search."
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="13"
+                                           Foreground="#FF94A3B8"
+                                           HorizontalAlignment="Center"
+                                           Margin="0,0,0,10" />
+                                <Button Content="Clear search"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        HorizontalAlignment="Center"
+                                        Padding="12,5"
+                                        Click="ClearSettingsSearchButton_Click" />
                             </StackPanel>
                         </StackPanel>
-                    </Border>
-                </StackPanel>
-            </ScrollViewer>
+                    </ScrollViewer>
+                </Grid>
 
                 <views:UserGuideControl x:Name="UserGuideView" Visibility="Collapsed" />
             </Grid>

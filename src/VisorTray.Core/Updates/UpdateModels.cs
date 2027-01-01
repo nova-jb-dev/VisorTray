@@ -113,7 +113,8 @@ public static class UpdateReadinessGuard
         bool hasActiveTimers,
         string? activeTimerSummary,
         bool isFileShelfBusy,
-        bool isSettingsEditing)
+        bool isSettingsEditing,
+        bool hasUnsavedNotes = false)
     {
         if (hasActiveTimers)
         {
@@ -137,6 +138,13 @@ public static class UpdateReadinessGuard
             return new UpdateBlockerInfo(
                 false,
                 "Finish editing VisorTray Settings before updating.");
+        }
+
+        if (hasUnsavedNotes)
+        {
+            return new UpdateBlockerInfo(
+                false,
+                "Finish editing your Scratchpad notes before updating.");
         }
 
         return UpdateBlockerInfo.Ready;

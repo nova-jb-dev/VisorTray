@@ -274,7 +274,7 @@ internal sealed class WindowsAppIndexerService
                             DisplayName: name,
                             LaunchTarget: path,
                             IsAppUserModelId: !isFilePath,
-                            IconPath: isFilePath ? path : null);
+                            IconPath: isFilePath ? path : $"shell:AppsFolder\\{path}");
                     }
                 }
                 catch

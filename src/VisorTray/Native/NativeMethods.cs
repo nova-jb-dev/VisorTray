@@ -50,7 +50,24 @@ internal static class NativeMethods
     public const int WmMButtonDown = 0x0207;
     public const uint VkEscape = 0x1B;
 
+    public const uint EventObjectShow = 0x8002;
+    public const uint EventObjectNameChange = 0x800C;
+    public const uint EventObjectUncloaked = 0x8018;
+    public const int ObjidWindow = 0;
+    public const int ObjidClient = -4;
+    public const uint WineventOutOfContext = 0x0000;
+    public const uint WineventSkipOwnProcess = 0x0002;
+
     public delegate nint LowLevelHookProc(int nCode, nint wParam, nint lParam);
+
+    public delegate void WinEventDelegate(
+        nint hWinEventHook,
+        uint eventType,
+        nint hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime);
 
     public enum QueryUserNotificationState
     {
@@ -177,6 +194,23 @@ internal static class NativeMethods
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int GetClassNameW(nint hWnd, char[] lpClassName, int nMaxCount);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetWindowTextW(nint hWnd, char[] lpString, int nMaxCount);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        nint hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool UnhookWinEvent(nint hWinEventHook);
+
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool RegisterHotKey(nint hWnd, int id, uint fsModifiers, uint vk);
@@ -208,6 +242,13 @@ internal static class NativeMethods
     {
         char[] buffer = new char[256];
         int length = GetClassNameW(hWnd, buffer, buffer.Length);
+        return length > 0 ? new string(buffer, 0, length) : string.Empty;
+    }
+
+    public static string GetWindowTitle(nint hWnd)
+    {
+        char[] buffer = new char[256];
+        int length = GetWindowTextW(hWnd, buffer, buffer.Length);
         return length > 0 ? new string(buffer, 0, length) : string.Empty;
     }
 
@@ -455,4 +496,95 @@ internal static class NativeMethods
         int y = unchecked((short)((raw >> 16) & 0xFFFF));
         return (x, y);
     }
+
+    // -------------------------------------------------------------------------
+    // Shell Item Image Factory & GDI DIB extraction (MSIX / UWP / .lnk icons)
+    // -------------------------------------------------------------------------
+
+    public static readonly Guid IidShellItemImageFactory = new("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+
+    public const uint SiigbfResizeToFit = 0x00;
+    public const uint SiigbfBiggerSizeOk = 0x01;
+    public const uint SiigbfIconOnly = 0x04;
+    public const uint SiigbfScaleUp = 0x100;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct SIZE
+    {
+        public int cx;
+        public int cy;
+
+        public SIZE(int width, int height)
+        {
+            cx = width;
+            cy = height;
+        }
+    }
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    public interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(SIZE size, uint flags, out nint phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = true)]
+    public static extern int SHCreateItemFromParsingName(
+        [MarshalAs(UnmanagedType.LPWStr)] string pszPath,
+        nint pbc,
+        in Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory? ppv);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct GDI_BITMAP
+    {
+        public int bmType;
+        public int bmWidth;
+        public int bmHeight;
+        public int bmWidthBytes;
+        public ushort bmPlanes;
+        public ushort bmBitsPixel;
+        public nint bmBits;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BITMAPINFOHEADER
+    {
+        public uint biSize;
+        public int biWidth;
+        public int biHeight;
+        public ushort biPlanes;
+        public ushort biBitCount;
+        public uint biCompression;
+        public uint biSizeImage;
+        public int biXPelsPerMeter;
+        public int biYPelsPerMeter;
+        public uint biClrUsed;
+        public uint biClrImportant;
+    }
+
+    [DllImport("gdi32.dll", EntryPoint = "GetObjectW", SetLastError = true)]
+    public static extern int GetGdiBitmapObject(nint hObject, int cbBuffer, out GDI_BITMAP lpvObject);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    public static extern int GetDIBits(
+        nint hdc,
+        nint hbm,
+        uint start,
+        uint cLines,
+        [Out] byte[] lpvBits,
+        ref BITMAPINFOHEADER lpbmi,
+        uint usage);
+
+    [DllImport("gdi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DeleteObject(nint hObject);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint GetDC(nint hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern int ReleaseDC(nint hWnd, nint hDC);
 }

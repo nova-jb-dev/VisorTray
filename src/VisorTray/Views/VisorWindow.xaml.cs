@@ -11,6 +11,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Microsoft.Win32;
 using VisorTray.Core.Abstractions;
+using VisorTray.Core.Bluetooth;
 using VisorTray.Core.Calendar;
 using VisorTray.Core.Clipboard;
 using VisorTray.Core.Downloads;
@@ -117,6 +118,8 @@ public partial class VisorWindow : Window
     private PrivacyDeviceMonitorService? _privacyMonitorService;
     private DownloadsWatcherService? _downloadsWatcherService;
     private DeviceConnectionMonitorService? _deviceMonitorService;
+    private BluetoothBatteryService? _bluetoothBatteryService;
+    private IReadOnlyList<BluetoothDeviceBattery> _bluetoothBatteries = Array.Empty<BluetoothDeviceBattery>();
     private PrivacyActivitySnapshot _privacyActivity = PrivacyActivitySnapshot.Empty;
     private AudioDeviceOverlayMode _audioOverlayMode = AudioDeviceOverlayMode.None;
     private CompletedDownloadInfo? _activeDownloadPeek;
@@ -146,7 +149,12 @@ public partial class VisorWindow : Window
         _settings = settings.Clone();
         _stateMachine = new VisorStateMachine(_settings.IdleMode);
 
-        VisorTargetMetrics initialTarget = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style);
+        VisorTargetMetrics initialTarget = VisorLayoutCalculator.GetTargetMetrics(
+            _stateMachine.CurrentState,
+            _settings.Style,
+            compactWidthOverride: _settings.IdleMode == VisorIdleMode.CompactPill
+                ? VisorLayoutCalculator.CompactMinimalDotWidth
+                : null);
         _springEngine = new VisorSpringEngine(initialTarget);
         _currentFrame = _springEngine.CurrentFrame;
 
@@ -252,10 +260,14 @@ public partial class VisorWindow : Window
 
             _clipboardService = new ClipboardMonitorService(_clipboardStore, Dispatcher);
             _clipboardService.HistoryChanged += (_, _) => Dispatcher.BeginInvoke(() => _ = RefreshClipboardAsync());
-            _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardRetentionHours);
+            _clipboardService.Attach(_hwndSource, _settings.EnableClipboardHistory, _settings.ClipboardMaxItems);
 
             _deviceMonitorService = new DeviceConnectionMonitorService();
-            _deviceMonitorService.DeviceConnected += (_, notification) => ShowDeviceConnectedHud(notification);
+            _deviceMonitorService.DeviceConnected += (_, notification) =>
+            {
+                ShowDeviceConnectedHud(notification);
+                _bluetoothBatteryService?.NotifyDeviceTopologyChanged();
+            };
             _deviceMonitorService.Attach(_hwndSource, _settings.EnableDeviceConnectedPeek);
         }
 
@@ -272,9 +284,28 @@ public partial class VisorWindow : Window
         _fullscreenService.Start(_settings.HideInFullscreen);
 
         _audioService = new CoreAudioService(Dispatcher);
-        _audioService.AudioDevicesChanged += (_, _) => RefreshAudioUi();
+        _audioService.AudioDevicesChanged += (_, _) =>
+        {
+            RefreshAudioUi();
+            _bluetoothBatteryService?.NotifyDeviceTopologyChanged();
+        };
         _audioService.VolumeChanged += (_, args) => OnSystemVolumeChanged(args);
         RefreshAudioUi();
+
+        _bluetoothBatteryService = new BluetoothBatteryService(Dispatcher);
+        _bluetoothBatteryService.ReadingsUpdated += (_, readings) =>
+        {
+            _bluetoothBatteries = readings;
+            RefreshAudioUi();
+            if (_isBluetoothBatteryMode)
+            {
+                RenderBluetoothBatteryPanel();
+            }
+            UpdateChromeForState(_stateMachine.CurrentState);
+            UpdateTargetAndAnimate();
+        };
+        _bluetoothBatteryService.LowBatteryDetected += (_, alert) => ShowBluetoothLowBatteryHud(alert);
+        _bluetoothBatteryService.Configure(_settings.EnableBluetoothBattery, _settings.EnableLowBatteryPeek);
 
         _privacyMonitorService = new PrivacyDeviceMonitorService(Dispatcher);
         _privacyMonitorService.ActivityChanged += (_, snapshot) => OnPrivacyActivityChanged(snapshot);
@@ -295,6 +326,7 @@ public partial class VisorWindow : Window
         {
             _ = _mediaService.StartAsync();
         }
+        OnMediaSessionsUpdated();
 
         _shelfPruneTimer.Start();
         _ = PruneShelfIfConfiguredAsync();
@@ -308,6 +340,9 @@ public partial class VisorWindow : Window
 
         AnchorToPrimaryMonitor();
         UpdateCachedPillScreenRect();
+        InitializeScratchpad();
+        InitializeNotificationMonitor();
+        OmnisearchHeaderButton.ToolTip = $"Omnisearch ({_settings.OmnisearchHotkey})";
     }
 
     public void ApplySettings(VisorSettings updated)
@@ -320,12 +355,22 @@ public partial class VisorWindow : Window
         bool captureChanged = _settings.ExcludeFromScreenCapture != updated.ExcludeFromScreenCapture;
         bool fullscreenChanged = _settings.HideInFullscreen != updated.HideInFullscreen;
         bool nowPlayingChanged = _settings.EnableNowPlaying != updated.EnableNowPlaying;
+        bool quickLaunchChanged =
+            _settings.EnableQuickLaunch != updated.EnableQuickLaunch ||
+            !AreQuickLaunchPinsEqual(_settings.PinnedQuickLaunchItems, updated.PinnedQuickLaunchItems);
+        bool scratchpadChanged = _settings.EnableScratchpad != updated.EnableScratchpad;
         bool privacyIndicatorsChanged = _settings.EnableMediaPrivacyIndicators != updated.EnableMediaPrivacyIndicators;
         bool downloadsWatcherChanged = _settings.EnableDownloadsWatcher != updated.EnableDownloadsWatcher;
         bool deviceConnectedPeekChanged = _settings.EnableDeviceConnectedPeek != updated.EnableDeviceConnectedPeek;
+        bool bluetoothBatteryChanged =
+            _settings.EnableBluetoothBattery != updated.EnableBluetoothBattery ||
+            _settings.EnableLowBatteryPeek != updated.EnableLowBatteryPeek;
+        bool notificationPingChanged =
+            _settings.EnableNotificationPing != updated.EnableNotificationPing ||
+            _settings.EnableNotificationPeek != updated.EnableNotificationPeek;
         bool clipboardConfigChanged =
             _settings.EnableClipboardHistory != updated.EnableClipboardHistory ||
-            _settings.ClipboardRetentionHours != updated.ClipboardRetentionHours;
+            _settings.ClipboardMaxItems != updated.ClipboardMaxItems;
         bool privacyChanged = _settings.PrivacyMode != updated.PrivacyMode;
         bool shelfRetentionChanged = _settings.ShelfRetentionHours != updated.ShelfRetentionHours;
         bool calendarChanged =
@@ -349,6 +394,8 @@ public partial class VisorWindow : Window
         if (hotkeyChanged)
         {
             RegisterHotkeys();
+            OmnisearchHeaderButton.ToolTip = $"Omnisearch ({_settings.OmnisearchHotkey})";
+            UpdateScratchpadPlaceholderText();
         }
 
         if (!_settings.EnableOmnisearch && _isOmnisearchMode)
@@ -367,6 +414,10 @@ public partial class VisorWindow : Window
                 _ = _mediaService.StartAsync();
             }
 
+            OnMediaSessionsUpdated();
+        }
+        else if (quickLaunchChanged)
+        {
             OnMediaSessionsUpdated();
         }
 
@@ -389,9 +440,25 @@ public partial class VisorWindow : Window
             _deviceMonitorService?.Configure(_settings.EnableDeviceConnectedPeek);
         }
 
+        if (bluetoothBatteryChanged)
+        {
+            _bluetoothBatteryService?.Configure(_settings.EnableBluetoothBattery, _settings.EnableLowBatteryPeek);
+            if (!_settings.EnableBluetoothBattery && _isBluetoothBatteryMode)
+            {
+                SetBluetoothBatteryMode(false);
+            }
+            RefreshAudioUi();
+            UpdateChromeForState(_stateMachine.CurrentState);
+        }
+
+        if (notificationPingChanged)
+        {
+            ConfigureNotificationMonitor();
+        }
+
         if (clipboardConfigChanged)
         {
-            _clipboardService?.Configure(_settings.EnableClipboardHistory, _settings.ClipboardRetentionHours);
+            _clipboardService?.Configure(_settings.EnableClipboardHistory, _settings.ClipboardMaxItems);
         }
 
         if (privacyChanged || clipboardConfigChanged)
@@ -409,6 +476,11 @@ public partial class VisorWindow : Window
         {
             _calendarService?.Configure(_settings, refreshImmediately: true);
             RenderCalendarUi();
+        }
+
+        if (scratchpadChanged)
+        {
+            SyncScratchpadTabVisibility();
         }
 
         _stateMachine.SetIdleMode(_settings.IdleMode);
@@ -473,7 +545,10 @@ public partial class VisorWindow : Window
         _activeHudKind = VisorHudKind.None;
         _activeDownloadPeek = null;
         SetOmnisearchMode(false);
+        SetBluetoothBatteryMode(false);
         CloseAudioDeviceOverlay();
+        CloseQuickLaunchPickerOverlay();
+        DeactivateScratchpadInputFocus();
         _stateMachine.Collapse();
     }
 
@@ -703,16 +778,24 @@ public partial class VisorWindow : Window
             {
                 RenderCalendarUi();
             }
+            else if (_activeTabIndex == 4)
+            {
+                EnsureScratchpadLoaded();
+            }
         }
         else
         {
             SetOmnisearchMode(false);
+            SetBluetoothBatteryMode(false);
             CloseAudioDeviceOverlay();
+            CloseQuickLaunchPickerOverlay();
+            DeactivateScratchpadInputFocus();
             ShelfDropOverlay.Visibility = Visibility.Collapsed;
             if (state == VisorVisualState.Hidden)
             {
                 _transientPeekTimer.Stop();
                 _activeHudKind = VisorHudKind.None;
+                StopNotificationPulse();
             }
         }
 
@@ -722,12 +805,73 @@ public partial class VisorWindow : Window
         VisualStateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private double GetEffectiveCompactWidth()
+    {
+        if (!IsMinimalIdleCompactPill())
+        {
+            return VisorLayoutCalculator.CompactWidth;
+        }
+
+        bool hasBtRing = _settings.EnableBluetoothBattery &&
+                         BluetoothBatteryEvaluator.GetLowestConnectedBattery(_bluetoothBatteries) is not null;
+        bool privacyActive = _settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive;
+        bool dualPrivacy = privacyActive && _privacyActivity.IsCameraActive && _privacyActivity.IsMicrophoneActive;
+
+        if (privacyActive)
+        {
+            double baseWidth = dualPrivacy ? 174.0 : 134.0;
+            return hasBtRing ? baseWidth + 24.0 : baseWidth;
+        }
+
+        return hasBtRing
+            ? VisorLayoutCalculator.CompactMinimalWithBatteryWidth
+            : VisorLayoutCalculator.CompactMinimalDotWidth;
+    }
+
+    private bool IsMinimalIdleCompactPill()
+    {
+        if (_settings.IdleMode != VisorIdleMode.CompactPill)
+        {
+            return false;
+        }
+
+        bool hasMedia = _settings.EnableNowPlaying &&
+                        (_mediaService?.ActiveSession is not null || _exitingMediaSnapshot is not null);
+        if (hasMedia)
+        {
+            return false;
+        }
+
+        bool hasMeetingBadge = _settings.EnableCalendar &&
+                               !string.IsNullOrWhiteSpace(_calendarService?.Summary.CompactBadgeText);
+        if (hasMeetingBadge)
+        {
+            return false;
+        }
+
+        if (_timerManager.HasAnyTimers)
+        {
+            return false;
+        }
+
+        if (_settings.EnableFileShelf && _shelfItems.Count > 0)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     private void UpdateTargetAndAnimate()
     {
-        VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(_stateMachine.CurrentState, _settings.Style, _activeHudKind);
+        VisorTargetMetrics target = VisorLayoutCalculator.GetTargetMetrics(
+            _stateMachine.CurrentState,
+            _settings.Style,
+            _activeHudKind,
+            compactWidthOverride: GetEffectiveCompactWidth());
         _springEngine.SetTarget(target, snapImmediately: _settings.ReduceMotion);
 
-        if (_settings.ReduceMotion || (_springEngine.IsSettled && _hudFillSpring.IsSettled))
+        if ((_settings.ReduceMotion || (_springEngine.IsSettled && _hudFillSpring.IsSettled)) && !IsNotificationPulseActive)
         {
             StopAnimationLoop();
             ApplyFrame(_springEngine.CurrentFrame);
@@ -779,10 +923,11 @@ public partial class VisorWindow : Window
 
         VisorFrameState frame = _springEngine.Step(dt, _settings.ReduceMotion);
         _hudFillSpring.Step(dt, _settings.ReduceMotion);
+        StepNotificationPulse(dt);
         ApplyFrame(frame);
         ApplyHudBarFill();
 
-        if (_springEngine.IsSettled && _hudFillSpring.IsSettled)
+        if (_springEngine.IsSettled && _hudFillSpring.IsSettled && !IsNotificationPulseActive)
         {
             StopAnimationLoop();
         }
@@ -821,6 +966,7 @@ public partial class VisorWindow : Window
 
         bool flush = _settings.Style == VisorStyle.FlushTopEdge || _stateMachine.CurrentState == VisorVisualState.EdgeStrip;
         PillSurface.BorderThickness = flush ? new Thickness(1, 0, 1, 1) : new Thickness(1);
+        ApplyNotificationPulseFrame(frame, flush);
 
         double headerOpacity = Math.Clamp((frame.Height - 14.0) / 16.0, 0.0, 1.0);
         MainContentGrid.Opacity = headerOpacity;
@@ -1066,6 +1212,7 @@ public partial class VisorWindow : Window
         bool showingHud = _activeHudKind != VisorHudKind.None && !isExpanded && state != VisorVisualState.Hidden;
         bool showingDownloadPeek = showingHud && _activeHudKind == VisorHudKind.DownloadPeek;
         bool showingTimerCompletePeek = showingHud && _activeHudKind == VisorHudKind.TimerComplete;
+        bool showingNotificationPeek = showingHud && _activeHudKind == VisorHudKind.NotificationPeek;
 
         // Keep magnifier hidden in all dormant/non-expanded states and whenever Omnisearch is disabled
         OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
@@ -1079,15 +1226,21 @@ public partial class VisorWindow : Window
         BitmapImage? displayArtwork = liveActive is not null ? _cachedArtworkImage : _exitingMediaArtwork;
         bool hasMedia = active is not null;
 
-        HeaderRow.Height = (showingDownloadPeek || showingTimerCompletePeek)
+        HeaderRow.Height = (showingDownloadPeek || showingTimerCompletePeek || showingNotificationPeek)
             ? VisorLayoutCalculator.DownloadPeekHeight
             : (isPeek ? 48 : 34);
+
+        // Reset left-visual alignment before applying state-specific layout
+        Grid.SetColumnSpan(HeaderLeftVisualHost, 1);
+        HeaderLeftVisualHost.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
+        HeaderLeftVisualHost.Margin = new Thickness(0, 0, 9, 0);
 
         if (showingDownloadPeek)
         {
             NormalHeaderLayer.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             TimerCompleteOverlay.Visibility = Visibility.Collapsed;
+            NotificationPeekOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Visible;
         }
         else if (showingTimerCompletePeek)
@@ -1095,13 +1248,23 @@ public partial class VisorWindow : Window
             NormalHeaderLayer.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            NotificationPeekOverlay.Visibility = Visibility.Collapsed;
             TimerCompleteOverlay.Visibility = Visibility.Visible;
+        }
+        else if (showingNotificationPeek)
+        {
+            NormalHeaderLayer.Visibility = Visibility.Collapsed;
+            HudPeekOverlay.Visibility = Visibility.Collapsed;
+            DownloadPeekOverlay.Visibility = Visibility.Collapsed;
+            TimerCompleteOverlay.Visibility = Visibility.Collapsed;
+            NotificationPeekOverlay.Visibility = Visibility.Visible;
         }
         else if (showingHud)
         {
             NormalHeaderLayer.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
             TimerCompleteOverlay.Visibility = Visibility.Collapsed;
+            NotificationPeekOverlay.Visibility = Visibility.Collapsed;
             HudPeekOverlay.Visibility = Visibility.Visible;
             ApplyHudBarFill();
         }
@@ -1111,6 +1274,7 @@ public partial class VisorWindow : Window
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
             TimerCompleteOverlay.Visibility = Visibility.Collapsed;
+            NotificationPeekOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
 
             Brush accent = ParseBrush(active.AccentHex, "#38BDF8");
@@ -1148,6 +1312,7 @@ public partial class VisorWindow : Window
             HudPeekOverlay.Visibility = Visibility.Collapsed;
             DownloadPeekOverlay.Visibility = Visibility.Collapsed;
             TimerCompleteOverlay.Visibility = Visibility.Collapsed;
+            NotificationPeekOverlay.Visibility = Visibility.Collapsed;
             HeaderPrimaryText.Visibility = Visibility.Visible;
             AccentDotsPanel.Visibility = Visibility.Visible;
             AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
@@ -1159,7 +1324,9 @@ public partial class VisorWindow : Window
 
             if (isExpanded)
             {
-                HeaderPrimaryText.Text = _isOmnisearchMode ? "VisorTray · Omnisearch" : "VisorTray";
+                HeaderPrimaryText.Text = _isOmnisearchMode
+                    ? "VisorTray · Omnisearch"
+                    : (_isBluetoothBatteryMode ? "VisorTray · Bluetooth" : "VisorTray");
                 StatusBadge.Visibility = Visibility.Collapsed;
                 OmnisearchHeaderButton.Visibility = _settings.EnableOmnisearch ? Visibility.Visible : Visibility.Collapsed;
                 OmnisearchHeaderButton.ToolTip = _isOmnisearchMode
@@ -1170,8 +1337,9 @@ public partial class VisorWindow : Window
             else if (isPeek)
             {
                 HeaderPrimaryText.Text = "VisorTray · Click to pin";
+                bool showBtBatteryChip = ShouldShowPeekBluetoothBatteryChip(isPeek: true, showingHud: false);
                 StatusBadgeText.Text = _settings.ToggleHotkey;
-                StatusBadge.Visibility = Visibility.Visible;
+                StatusBadge.Visibility = showBtBatteryChip ? Visibility.Collapsed : Visibility.Visible;
                 OmnisearchHeaderButton.Visibility = Visibility.Collapsed;
                 CollapseButton.Visibility = Visibility.Collapsed;
             }
@@ -1198,18 +1366,26 @@ public partial class VisorWindow : Window
                 }
                 else
                 {
-                    HeaderPrimaryText.Text = "VisorTray";
                     AccentDot.Fill = (Brush)FindResource("VisorAccentBrush");
                     StatusBadge.Background = (Brush)FindResource("VisorAccentSoftBrush");
                     StatusBadgeText.Foreground = (Brush)FindResource("VisorAccentBrush");
                     if (_settings.EnableFileShelf && _shelfItems.Count > 0)
                     {
+                        HeaderPrimaryText.Text = "VisorTray";
+                        HeaderPrimaryText.Visibility = Visibility.Visible;
                         StatusBadgeText.Text = $"📎 {_shelfItems.Count}";
                         StatusBadge.Visibility = Visibility.Visible;
                     }
+                    else if (IsMinimalIdleCompactPill())
+                    {
+                        // Minimalist Compact Pill idle mode: dot (+ optional circular BT battery ring), no text
+                        HeaderPrimaryText.Visibility = Visibility.Collapsed;
+                        StatusBadge.Visibility = Visibility.Collapsed;
+                    }
                     else
                     {
-                        // Minimalist idle pill: omit version badge from the floating pill
+                        HeaderPrimaryText.Text = "VisorTray";
+                        HeaderPrimaryText.Visibility = Visibility.Visible;
                         StatusBadge.Visibility = Visibility.Collapsed;
                     }
                 }
@@ -1219,8 +1395,41 @@ public partial class VisorWindow : Window
         }
 
         UpdatePrivacyIndicatorUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+        UpdateBluetoothBatteryHeaderChip(state, isPeek, isExpanded, showingHud);
         UpdateTimerChromeUi(state, showingHud, hasMedia && active is not null && !isExpanded);
         UpdateAvailableRingUi(state, showingHud, hasMedia && active is not null && !isExpanded);
+
+        // Symmetrically position dot(s), optional privacy badge, and optional circular BT ring in minimalist idle Compact Pill
+        if (state == VisorVisualState.Compact && !showingHud && HeaderPrimaryText.Visibility == Visibility.Collapsed)
+        {
+            bool btRingVisible = CompactBluetoothBatteryRing.Visibility == Visibility.Visible;
+            bool privacyBadgeVisible = PrivacyIndicatorBadge.Visibility == Visibility.Visible;
+            CompactBluetoothBatteryRing.Margin = new Thickness(0);
+
+            if (privacyBadgeVisible && btRingVisible)
+            {
+                PrivacyIndicatorBadge.Margin = new Thickness(0, 0, 7, 0);
+            }
+
+            if (!btRingVisible && !privacyBadgeVisible)
+            {
+                Grid.SetColumnSpan(HeaderLeftVisualHost, 3);
+                HeaderLeftVisualHost.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+                HeaderLeftVisualHost.Margin = new Thickness(0);
+            }
+            else
+            {
+                HeaderLeftVisualHost.Margin = new Thickness(0, 0, 6, 0);
+            }
+        }
+        else
+        {
+            CompactBluetoothBatteryRing.Margin = new Thickness(0, 0, 6, 0);
+            if (isPeek && PrivacyIndicatorBadge.Visibility == Visibility.Visible && BluetoothBatteryChip.Visibility == Visibility.Visible)
+            {
+                PrivacyIndicatorBadge.Margin = new Thickness(0, 0, 6, 0);
+            }
+        }
 
         string styleLabel = _settings.Style == VisorStyle.FlushTopEdge ? "Flush Top-Edge" : "Floating Capsule";
         string idleLabel = _settings.IdleMode == VisorIdleMode.CompactPill ? "Compact Pill" : "Auto-Hide Edge Strip";
@@ -1230,6 +1439,11 @@ public partial class VisorWindow : Window
         FooterHintText.Text = _isOmnisearchMode
             ? $"{_settings.OmnisearchHotkey} · Esc to close"
             : $"{_settings.ToggleHotkey} · Esc to close";
+
+        if (state == VisorVisualState.Compact)
+        {
+            UpdateTargetAndAnimate();
+        }
     }
 
     private void UpdateExpandedNowPlayingUi(MediaSessionSnapshot? active, IReadOnlyList<MediaSessionSnapshot> allSessions)
@@ -1284,6 +1498,20 @@ public partial class VisorWindow : Window
 
         if (active is null)
         {
+            if (_settings.EnableQuickLaunch)
+            {
+                NowPlayingMediaSection.Visibility = Visibility.Collapsed;
+                QuickLaunchEmptySection.Visibility = Visibility.Visible;
+                RenderQuickLaunchDock();
+                return;
+            }
+
+            CloseQuickLaunchPickerOverlay();
+            QuickLaunchEmptySection.Visibility = Visibility.Collapsed;
+            NowPlayingMediaSection.Visibility = Visibility.Visible;
+            QuickLaunchMiniStripBorder.Visibility = Visibility.Collapsed;
+            MediaTopUtilityRow.Visibility = Visibility.Collapsed;
+
             ExpandedArtImage.Source = null;
             ExpandedArtFallback.Visibility = Visibility.Visible;
             ExpandedArtFallback.Foreground = (Brush)FindResource("VisorAccentBrush");
@@ -1307,6 +1535,15 @@ public partial class VisorWindow : Window
             DurationTimeText.Text = "0:00";
             return;
         }
+
+        if (QuickLaunchEmptySection.Visibility == Visibility.Visible)
+        {
+            CloseQuickLaunchPickerOverlay();
+        }
+
+        QuickLaunchEmptySection.Visibility = Visibility.Collapsed;
+        NowPlayingMediaSection.Visibility = Visibility.Visible;
+        RenderQuickLaunchMiniStrip(allSessions.Count > 1);
 
         Brush sessionAccent = ParseBrush(active.AccentHex, "#38BDF8");
         ExpandedArtImage.Source = _cachedArtworkImage;
@@ -1361,6 +1598,7 @@ public partial class VisorWindow : Window
     {
         _privacyActivity = snapshot;
         UpdateChromeForState(_stateMachine.CurrentState);
+        UpdateTargetAndAnimate();
         RefreshInputActiveHighlight();
     }
 
@@ -1578,16 +1816,12 @@ public partial class VisorWindow : Window
         var outputDevices = _audioService.GetOutputDevices();
         var currentOutput = outputDevices.FirstOrDefault(d => d.IsDefault) ?? outputDevices.FirstOrDefault();
         OutputDeviceButtonText.Text = currentOutput?.Name ?? "No Output";
-        OutputDeviceButton.ToolTip = currentOutput is not null
-            ? $"Output: {currentOutput.Name} (click to switch)"
-            : "Switch Audio Output Device";
+        OutputDeviceButton.ToolTip = "Switch Audio Output Device";
 
         var inputDevices = _audioService.GetInputDevices();
         var currentInput = inputDevices.FirstOrDefault(d => d.IsDefault) ?? inputDevices.FirstOrDefault();
         InputDeviceButtonText.Text = currentInput?.Name ?? "No Input";
-        InputDeviceButton.ToolTip = currentInput is not null
-            ? $"Input: {currentInput.Name} (click to switch)"
-            : "Switch Audio Input (Microphone)";
+        InputDeviceButton.ToolTip = "Switch Audio Input (Microphone)";
 
         _deviceMonitorService?.ObserveAudioEndpoints(outputDevices, inputDevices);
 
@@ -1702,6 +1936,46 @@ public partial class VisorWindow : Window
         }
 
         ShowPowerHud(peek.Value);
+    }
+
+    private void ShowBluetoothLowBatteryHud(LowBatteryPeekAlert alert)
+    {
+        if (!_settings.EnableBluetoothBattery ||
+            !_settings.EnableLowBatteryPeek ||
+            _stateMachine.CurrentState is VisorVisualState.Expanded or VisorVisualState.Hidden)
+        {
+            return;
+        }
+
+        // Don't interrupt active interactive peeks
+        if (_activeHudKind is VisorHudKind.DownloadPeek or VisorHudKind.TimerComplete)
+        {
+            return;
+        }
+
+        _activeHudKind = VisorHudKind.BluetoothLowBattery;
+        _activeHudActionUrl = null;
+        _activeDownloadPeek = null;
+
+        HudGlyphText.Text = alert.Glyph;
+        HudTitleText.Text = $"{alert.DeviceName} low battery";
+        HudTitleText.MaxWidth = 175;
+        HudBarTrack.Visibility = Visibility.Visible;
+        HudValueText.Visibility = Visibility.Visible;
+        HudActionButton.Visibility = Visibility.Collapsed;
+        HudValueText.Text = $"{alert.BatteryPercent}%";
+        HudBarFill.Background = ParseBrush(alert.AccentHex, "#EF4444");
+        _hudFillSpring.SnapTo(alert.BatteryPercent / 100.0);
+
+        _transientPeekTimer.Stop();
+        _transientPeekTimer.Interval = TimeSpan.FromMilliseconds(2800);
+        _stateMachine.SetTransientPeek(true);
+        _transientPeekTimer.Start();
+
+        UpdateTargetAndAnimate();
+        UpdateChromeForState(_stateMachine.CurrentState);
+        ApplyHudBarFill();
+        SyncMediaTimers();
     }
 
     private void ShowPowerHud(PowerPeekNotification peek)
@@ -1955,7 +2229,8 @@ public partial class VisorWindow : Window
             var btn = new Button
             {
                 Style = (Style)FindResource("VisorTabButtonStyle"),
-                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Left,
+                HorizontalAlignment = System.Windows.HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = System.Windows.HorizontalAlignment.Stretch,
                 Margin = new Thickness(0, 0, 0, 3),
                 Padding = new Thickness(10, 6, 10, 6),
                 Background = device.IsDefault ? ParseSoftBrush(accentHex, 0x22) : System.Windows.Media.Brushes.Transparent,
@@ -1965,6 +2240,7 @@ public partial class VisorWindow : Window
             var row = new Grid();
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(18) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var check = new TextBlock
             {
@@ -1985,6 +2261,34 @@ public partial class VisorWindow : Window
 
             row.Children.Add(check);
             row.Children.Add(name);
+
+            if (_settings.EnableBluetoothBattery &&
+                BluetoothBatteryEvaluator.TryMatchAudioEndpoint(device.Name, _bluetoothBatteries, out var btReading))
+            {
+                BluetoothBatteryBadge badge = BluetoothBatteryEvaluator.FormatBadge(btReading.BatteryPercent);
+                var batteryPill = new Border
+                {
+                    Background = ParseSoftBrush(badge.AccentHex, 0x26),
+                    BorderBrush = ParseSoftBrush(badge.AccentHex, 0x66),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 1.5, 6, 1.5),
+                    Margin = new Thickness(8, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    ToolTip = $"{btReading.DeviceName} battery: {badge.Percent}%",
+                    Child = new TextBlock
+                    {
+                        Text = badge.Text,
+                        FontFamily = new System.Windows.Media.FontFamily("Consolas, Segoe UI Symbol, Segoe UI"),
+                        FontSize = 10,
+                        FontWeight = FontWeights.SemiBold,
+                        Foreground = ParseBrush(badge.AccentHex, "#34D399")
+                    }
+                };
+                Grid.SetColumn(batteryPill, 2);
+                row.Children.Add(batteryPill);
+            }
+
             btn.Content = row;
 
             string targetId = device.Id;
@@ -2007,7 +2311,9 @@ public partial class VisorWindow : Window
         }
 
         _audioOverlayMode = mode;
+        CloseQuickLaunchPickerOverlay();
         UpdateAudioOverlayTabStyles();
+        _bluetoothBatteryService?.RequestRefreshIfStale();
 
         if (mode == AudioDeviceOverlayMode.Input)
         {
@@ -2183,11 +2489,26 @@ public partial class VisorWindow : Window
     {
         if (msg == NativeMethods.WmMouseActivate)
         {
-            // Allow activation when interacting with Omnisearch or typing into the Clipboard search box
+            // Allow activation when interacting with Omnisearch, the Quick Launch pin picker,
+            // the Clipboard search box, or clicking directly inside the Notes scratchpad editor
+            bool allowQuickLaunchInput = _activeTabIndex == 0 && IsQuickLaunchPickerOpen &&
+                (IsCursorOverElement(QuickLaunchSearchBox) ||
+                 IsCursorOverElement(QuickLaunchUrlBox) ||
+                 IsCursorOverElement(QuickLaunchTitleBox));
+            bool allowScratchpadInput = _activeTabIndex == 4 && IsCursorOverElement(ScratchpadTextBox);
+
             if (_stateMachine.IsPinnedExpanded &&
-                (_isOmnisearchMode || (_activeTabIndex == 2 && IsCursorOverElement(ClipboardSearchBox))))
+                (_isOmnisearchMode ||
+                 allowQuickLaunchInput ||
+                 allowScratchpadInput ||
+                 (_activeTabIndex == 2 && IsCursorOverElement(ClipboardSearchBox))))
             {
-                if (!_isOmnisearchMode)
+                if (allowScratchpadInput && _hwnd != 0)
+                {
+                    _scratchpadInputActivated = true;
+                    NativeMethods.SetVisorNoActivate(_hwnd, noActivate: false);
+                }
+                else if (!_isOmnisearchMode && !allowQuickLaunchInput)
                 {
                     CaptureExternalForegroundWindow();
                 }
@@ -2296,7 +2617,8 @@ public partial class VisorWindow : Window
         VisorRect keepAlive = VisorLayoutCalculator.ComputeHoverKeepAliveRect(
             _currentFrame,
             _stateMachine.CurrentState,
-            _settings.Style);
+            _settings.Style,
+            compactWidthOverride: GetEffectiveCompactWidth());
 
         return keepAlive.Contains(dipX, dipY);
     }
@@ -2328,13 +2650,16 @@ public partial class VisorWindow : Window
             return;
         }
 
-        // When expanded and viewing scrollable lists, let the ScrollViewer handle the wheel
+        // When expanded and viewing scrollable lists or editors, let them handle the wheel
         if (_stateMachine.IsPinnedExpanded &&
             (OutputDeviceOverlay.Visibility == Visibility.Visible ||
+             IsQuickLaunchPickerOpen ||
+             (_isBluetoothBatteryMode && BluetoothBatteryScroller.IsMouseOver) ||
              (_isOmnisearchMode && OmnisearchResultsScroller.IsMouseOver) ||
              (_activeTabIndex == 1 && ShelfItemsScroller.IsMouseOver) ||
              (_activeTabIndex == 2 && ClipboardItemsScroller.IsMouseOver) ||
-             (_activeTabIndex == 3 && CalendarItemsScroller.IsMouseOver)))
+             (_activeTabIndex == 3 && CalendarItemsScroller.IsMouseOver) ||
+             (_activeTabIndex == 4 && ScratchpadTextBox.IsMouseOver)))
         {
             return;
         }
@@ -3716,6 +4041,12 @@ public partial class VisorWindow : Window
         bool changed = _isOmnisearchMode != active;
         _isOmnisearchMode = active;
 
+        if (active && _isBluetoothBatteryMode)
+        {
+            _isBluetoothBatteryMode = false;
+            BluetoothBatteryOverlayPanel.Visibility = Visibility.Collapsed;
+        }
+
         if (_hwnd != 0)
         {
             // Temporarily allow keyboard focus ONLY while Omnisearch is active; restore WS_EX_NOACTIVATE immediately on exit
@@ -3863,7 +4194,8 @@ public partial class VisorWindow : Window
             Apps: _appIndexer.CachedApps,
             ClipboardEntries: _clipboardEntries,
             PrivacyMode: _settings.PrivacyMode,
-            ActiveTimers: _timerManager.GetSnapshots(DateTimeOffset.UtcNow));
+            ActiveTimers: _timerManager.GetSnapshots(DateTimeOffset.UtcNow),
+            EnableScratchpad: _settings.EnableScratchpad);
 
         _omnisearchResults = _omnisearchEngine.Search(ctx, maxResults: 8);
         if (_omnisearchSelectedIndex >= _omnisearchResults.Count)
@@ -4161,6 +4493,11 @@ public partial class VisorWindow : Window
                 UpdateChromeForState(_stateMachine.CurrentState);
                 Collapse();
                 return;
+
+            case OmnisearchActionType.AppendNote:
+                AppendQuickNoteFromOmnisearch(result.Payload);
+                Collapse();
+                return;
         }
     }
 
@@ -4416,6 +4753,13 @@ public partial class VisorWindow : Window
                 ExitOmnisearchToTab(3);
                 break;
 
+            case "notes":
+                if (_settings.EnableScratchpad)
+                {
+                    ExitOmnisearchToTab(4);
+                }
+                break;
+
             case "media":
                 ExitOmnisearchToTab(0);
                 break;
@@ -4435,10 +4779,21 @@ public partial class VisorWindow : Window
 
     private void SelectTab(int index)
     {
+        if (index == 4 && !_settings.EnableScratchpad)
+        {
+            index = 0;
+        }
+
+        if (_activeTabIndex == 4 && index != 4)
+        {
+            DeactivateScratchpadInputFocus();
+        }
+
         _activeTabIndex = index;
         CloseAudioDeviceOverlay();
+        CloseQuickLaunchPickerOverlay();
 
-        Button[] tabs = [TabNowPlaying, TabShelf, TabClipboard, TabCalendar];
+        Button[] tabs = [TabNowPlaying, TabShelf, TabClipboard, TabCalendar, TabNotes];
         Brush activeBg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#2238BDF8"));
         Brush activeFg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#38BDF8"));
         Brush mutedFg = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString("#94A3B8"));
@@ -4450,38 +4805,32 @@ public partial class VisorWindow : Window
             tabs[i].Foreground = selected ? activeFg : mutedFg;
         }
 
+        NowPlayingCard.Visibility = _activeTabIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
+        FileShelfCard.Visibility = _activeTabIndex == 1 ? Visibility.Visible : Visibility.Collapsed;
+        ClipboardCard.Visibility = _activeTabIndex == 2 ? Visibility.Visible : Visibility.Collapsed;
+        CalendarCard.Visibility = _activeTabIndex == 3 ? Visibility.Visible : Visibility.Collapsed;
+        NotesCard.Visibility = _activeTabIndex == 4 ? Visibility.Visible : Visibility.Collapsed;
+
         if (_activeTabIndex == 0)
         {
-            NowPlayingCard.Visibility = Visibility.Visible;
-            FileShelfCard.Visibility = Visibility.Collapsed;
-            ClipboardCard.Visibility = Visibility.Collapsed;
-            CalendarCard.Visibility = Visibility.Collapsed;
             RefreshAudioUi();
             UpdateTimelineUi();
         }
         else if (_activeTabIndex == 1)
         {
-            NowPlayingCard.Visibility = Visibility.Collapsed;
-            FileShelfCard.Visibility = Visibility.Visible;
-            ClipboardCard.Visibility = Visibility.Collapsed;
-            CalendarCard.Visibility = Visibility.Collapsed;
             RenderShelfUi();
         }
         else if (_activeTabIndex == 2)
         {
-            NowPlayingCard.Visibility = Visibility.Collapsed;
-            FileShelfCard.Visibility = Visibility.Collapsed;
-            ClipboardCard.Visibility = Visibility.Visible;
-            CalendarCard.Visibility = Visibility.Collapsed;
             _ = RefreshClipboardAsync();
         }
-        else
+        else if (_activeTabIndex == 3)
         {
-            NowPlayingCard.Visibility = Visibility.Collapsed;
-            FileShelfCard.Visibility = Visibility.Collapsed;
-            ClipboardCard.Visibility = Visibility.Collapsed;
-            CalendarCard.Visibility = Visibility.Visible;
             RenderCalendarUi();
+        }
+        else if (_activeTabIndex == 4)
+        {
+            EnsureScratchpadLoaded();
         }
 
         SyncMediaTimers();
@@ -4489,6 +4838,8 @@ public partial class VisorWindow : Window
 
     private void OnWindowClosed(object? sender, EventArgs e)
     {
+        DisposeScratchpad();
+        DisposeNotificationMonitor();
         StopAnimationLoop();
         StopUpdateRingAnimation();
         _hoverMonitorTimer.Stop();
@@ -4529,6 +4880,9 @@ public partial class VisorWindow : Window
 
         _deviceMonitorService?.Dispose();
         _deviceMonitorService = null;
+
+        _bluetoothBatteryService?.Dispose();
+        _bluetoothBatteryService = null;
 
         if (_hwndSource is not null)
         {

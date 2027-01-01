@@ -277,16 +277,20 @@ public partial class App : Application
 
     private UpdateBlockerInfo EvaluateUpdateReadiness()
     {
+        _visorWindow?.FlushScratchpadNow();
+
         bool hasTimers = _visorWindow?.HasActiveTimers ?? false;
         string? timerSummary = _visorWindow?.GetActiveTimerSummary();
         bool shelfBusy = _visorWindow?.IsFileShelfBusy ?? false;
         bool settingsEditing = _settingsWindow?.IsEditingOrCapturing ?? false;
+        bool notesEditing = _visorWindow?.IsScratchpadEditing ?? false;
 
         return UpdateReadinessGuard.Evaluate(
             hasActiveTimers: hasTimers,
             activeTimerSummary: timerSummary,
             isFileShelfBusy: shelfBusy,
-            isSettingsEditing: settingsEditing);
+            isSettingsEditing: settingsEditing,
+            hasUnsavedNotes: notesEditing);
     }
 
     private void OpenAvailableReleaseNotes()

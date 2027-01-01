@@ -20,7 +20,6 @@ internal sealed class ClipboardMonitorService : IDisposable
 {
     private readonly SqliteClipboardHistoryStore _store;
     private readonly Dispatcher _dispatcher;
-    private readonly DispatcherTimer _pruneTimer;
 
     private readonly uint _fmtExcludeMonitor;
     private readonly uint _fmtCanIncludeHistory;
@@ -32,7 +31,7 @@ internal sealed class ClipboardMonitorService : IDisposable
     private nint _hwnd;
     private bool _listening;
     private bool _enabled = true;
-    private int _retentionHours = 168;
+    private int _maxItems = 25;
     private DateTimeOffset _suppressSelfCopyUntilUtc = DateTimeOffset.MinValue;
     private bool _disposed;
 
@@ -49,21 +48,15 @@ internal sealed class ClipboardMonitorService : IDisposable
         _fmtViewerIgnore = NativeMethods.RegisterClipboardFormatW("Clipboard Viewer Ignore");
         _fmtConcealed = NativeMethods.RegisterClipboardFormatW("org.nspasteboard.ConcealedType");
         _fmtPassword = NativeMethods.RegisterClipboardFormatW("Password");
-
-        _pruneTimer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromHours(1)
-        };
-        _pruneTimer.Tick += (_, _) => _ = PruneAsync();
     }
 
-    public void Attach(HwndSource hwndSource, bool enabled, int retentionHours)
+    public void Attach(HwndSource hwndSource, bool enabled, int maxItems)
     {
         Detach();
         _hwndSource = hwndSource;
         _hwnd = hwndSource.Handle;
         _enabled = enabled;
-        _retentionHours = retentionHours;
+        _maxItems = maxItems;
 
         _hwndSource.AddHook(WndProc);
         if (_hwnd != 0 && NativeMethods.AddClipboardFormatListener(_hwnd))
@@ -71,17 +64,16 @@ internal sealed class ClipboardMonitorService : IDisposable
             _listening = true;
         }
 
-        _pruneTimer.Start();
         _ = PruneAsync();
     }
 
-    public void Configure(bool enabled, int retentionHours)
+    public void Configure(bool enabled, int maxItems)
     {
-        bool retentionChanged = _retentionHours != retentionHours;
+        bool limitChanged = _maxItems != maxItems;
         _enabled = enabled;
-        _retentionHours = retentionHours;
+        _maxItems = maxItems;
 
-        if (retentionChanged)
+        if (limitChanged)
         {
             _ = PruneAsync();
         }
@@ -89,14 +81,14 @@ internal sealed class ClipboardMonitorService : IDisposable
 
     public async Task PruneAsync()
     {
-        if (_disposed || _retentionHours <= 0)
+        if (_disposed || _maxItems <= 0)
         {
             return;
         }
 
         try
         {
-            int removed = await _store.PruneExpiredAsync(TimeSpan.FromHours(_retentionHours));
+            int removed = await _store.PruneExcessUnpinnedAsync(_maxItems);
             if (removed > 0)
             {
                 HistoryChanged?.Invoke(this, EventArgs.Empty);
@@ -209,6 +201,11 @@ internal sealed class ClipboardMonitorService : IDisposable
                 if (captured is not null)
                 {
                     await _store.AddAsync(captured);
+                    if (_maxItems > 0)
+                    {
+                        await _store.PruneExcessUnpinnedAsync(_maxItems);
+                    }
+
                     HistoryChanged?.Invoke(this, EventArgs.Empty);
                 }
 
@@ -437,8 +434,6 @@ internal sealed class ClipboardMonitorService : IDisposable
 
     public void Detach()
     {
-        _pruneTimer.Stop();
-
         if (_listening && _hwnd != 0)
         {
             NativeMethods.RemoveClipboardFormatListener(_hwnd);

@@ -275,6 +275,13 @@ public sealed class UpdateCoordinatorTests : IDisposable
         Assert.False(startedSettings);
         Assert.Contains("Settings", settingsErr!, StringComparison.OrdinalIgnoreCase);
 
+        // Busy guard refuses when Scratchpad notes are actively being edited
+        var (startedNotes, notesErr) = coord.TryBeginUpdateAndRestart(
+            () => UpdateReadinessGuard.Evaluate(false, null, false, false, hasUnsavedNotes: true),
+            _ => { launched = true; return true; });
+        Assert.False(startedNotes);
+        Assert.Contains("Scratchpad", notesErr!, StringComparison.OrdinalIgnoreCase);
+
         // Once clear -> launches installer and locks out new work
         var (startedOk, okErr) = coord.TryBeginUpdateAndRestart(
             () => UpdateReadinessGuard.Evaluate(false, null, false, false),

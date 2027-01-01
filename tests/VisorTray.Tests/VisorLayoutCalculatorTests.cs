@@ -88,4 +88,20 @@ public sealed class VisorLayoutCalculatorTests
         double scaledLeft = VisorLayoutCalculator.ComputeCanvasLeftDip(0.0, 1536.0, 640.0);
         Assert.Equal(448.0, scaledLeft);
     }
+
+    [Fact]
+    public void CompactWidthOverride_AppliesOnlyToCompactState()
+    {
+        var compact = VisorLayoutCalculator.GetTargetMetrics(
+            VisorVisualState.Compact,
+            VisorStyle.FloatingCapsule,
+            compactWidthOverride: VisorLayoutCalculator.CompactMinimalWithBatteryWidth);
+        var peek = VisorLayoutCalculator.GetTargetMetrics(
+            VisorVisualState.Peek,
+            VisorStyle.FloatingCapsule,
+            compactWidthOverride: VisorLayoutCalculator.CompactMinimalWithBatteryWidth);
+
+        Assert.Equal(VisorLayoutCalculator.CompactMinimalWithBatteryWidth, compact.Width);
+        Assert.Equal(VisorLayoutCalculator.PeekWidth, peek.Width);
+    }
 }

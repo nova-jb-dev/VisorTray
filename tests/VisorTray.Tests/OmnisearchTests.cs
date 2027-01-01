@@ -116,6 +116,46 @@ public sealed class OmnisearchTests
         Assert.Contains(results, r => r.Id == "stub:timer");
     }
 
+    [Fact]
+    public void OmnisearchEngine_SupportsQuickNoteAppendAndNotesTabCommand()
+    {
+        var engine = new OmnisearchEngine();
+
+        var appendResults = engine.Search(new OmnisearchContext(
+            "note call back 07700 900123",
+            OmnisearchWebEngine.Google,
+            SampleApps,
+            SampleClips,
+            PrivacyMode: false));
+
+        Assert.Single(appendResults);
+        Assert.Equal(OmnisearchResultKind.Note, appendResults[0].Kind);
+        Assert.Equal(OmnisearchActionType.AppendNote, appendResults[0].ActionType);
+        Assert.Equal("call back 07700 900123", appendResults[0].Payload);
+
+        var openResults = engine.Search(new OmnisearchContext(
+            "notes",
+            OmnisearchWebEngine.Google,
+            SampleApps,
+            SampleClips,
+            PrivacyMode: false));
+
+        Assert.NotEmpty(openResults);
+        Assert.Equal(OmnisearchActionType.RunSystemCommand, openResults[0].ActionType);
+        Assert.Equal("notes", openResults[0].Payload);
+
+        // Disabled scratchpad suppresses note results
+        var disabledResults = engine.Search(new OmnisearchContext(
+            "note hidden",
+            OmnisearchWebEngine.Google,
+            SampleApps,
+            SampleClips,
+            PrivacyMode: false,
+            EnableScratchpad: false));
+
+        Assert.DoesNotContain(disabledResults, r => r.Kind == OmnisearchResultKind.Note);
+    }
+
     private sealed class StubTimerProvider : IOmnisearchProvider
     {
         public IEnumerable<OmnisearchResult> Query(OmnisearchContext context)

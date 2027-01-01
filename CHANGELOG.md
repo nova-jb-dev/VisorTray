@@ -2,6 +2,15 @@
 
 All notable changes to VisorTray are documented in this file.
 
+## 0.3.0
+
+- **Quick Launch Dock & Mini Strip:** Pin up to 5 Windows apps (with native UWP/MSIX/shell icons) or local Chromium browser bookmarks (Chrome, Edge, Brave — 100% local) in the idle Now Playing card, plus a compact pinned-icon strip above active media controls.
+- **Scratchpad Notes Tab:** Added a persistent local **Notes** tab (`%LOCALAPPDATA%\VisorTray\scratchpad.txt`) with debounced auto-save, Copy All, Clear, and `note <text>` / `notes` quick-append from Omnisearch.
+- **Bluetooth Battery Badges, Compact Ring & Panel:** Live Bluetooth device battery levels via native Windows PnP (`DEVPKEY_Bluetooth_Battery`), minimalist idle Compact Pill with a colour-coded circular battery ring, hover pill breakdown tooltip, dedicated pinned Bluetooth Battery panel, audio switcher `%` pills, and optional `<= 20%` low-battery peeks.
+- **Windows Notification Pulse & Optional 3-Second Peek:** Outward green perimeter pulse on incoming Windows notifications (radiating off the pill or off the bottom and sides of the Auto-Hide Edge Strip), with an optional **3-Second Notification Peek** toggle (Pulse on / Peek off by default), burst coalescing, Privacy Mode masking, Reduce Motion support, and Focus Assist / Fullscreen suppression (`0%` idle CPU).
+- **Clipboard Item-Count Retention (`Last 5 / 10 / 25` items):** Replaced time-based clipboard expiry with count-based retention (default 25 unpinned items; pinned items always exempt) and automatic cleanup of orphaned screenshots so Clipboard History stays snappy.
+- **Refined Searchable Settings & Global Dark Scrollbars:** Reorganized Settings into 9 focused sections with a pinned live search bar (`Ctrl+F`), promoted slim dark scrollbars globally across all visor tabs and dialogs, and wired Scratchpad flush/edit safety into the signed self-updater.
+
 ## 0.2.1
 
 - Added cryptographically signed self-updates for installed copies (`release-signed.json` verified with ECDSA P-256 against embedded public keys in `update-keys.txt`, plus dual SHA-256 verification before launching `VisorTray-Setup.exe`; portable `.exe` copies open the GitHub release page).

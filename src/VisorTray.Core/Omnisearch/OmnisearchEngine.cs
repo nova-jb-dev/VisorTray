@@ -18,6 +18,7 @@ public sealed partial class OmnisearchEngine
         _providers = providers?.ToList() ??
         [
             new TimerOmnisearchProvider(),
+            new NotesOmnisearchProvider(),
             new CalculatorOmnisearchProvider(),
             new WebSearchOmnisearchProvider(),
             new ClipboardOmnisearchProvider(),
@@ -38,7 +39,7 @@ public sealed partial class OmnisearchEngine
 
         if (string.IsNullOrWhiteSpace(context.RawQuery))
         {
-            return BuildStarterSuggestions(context.SearchEngine);
+            return BuildStarterSuggestions(context.SearchEngine, context.EnableScratchpad);
         }
 
         var results = new List<OmnisearchResult>(16);
@@ -74,11 +75,11 @@ public sealed partial class OmnisearchEngine
         _ => "Google"
     };
 
-    private static IReadOnlyList<OmnisearchResult> BuildStarterSuggestions(OmnisearchWebEngine engine)
+    private static IReadOnlyList<OmnisearchResult> BuildStarterSuggestions(OmnisearchWebEngine engine, bool enableScratchpad = true)
     {
         string engineName = GetSearchEngineName(engine);
-        return
-        [
+        var list = new List<OmnisearchResult>
+        {
             new("hint:timer", OmnisearchResultKind.Timer, OmnisearchActionType.FillQueryPrefix,
                 "timer 10m [label]", "Start a live countdown pill in the visor (e.g. timer 25m focus)", "TIMER", "⏱", "timer ", 105),
             new("hint:search", OmnisearchResultKind.WebSearch, OmnisearchActionType.FillQueryPrefix,
@@ -86,12 +87,87 @@ public sealed partial class OmnisearchEngine
             new("hint:calc", OmnisearchResultKind.Calculator, OmnisearchActionType.FillQueryPrefix,
                 "calc <expression>", "Instant offline calculator (e.g. 24 * 7 or 15% of 200)", "CALC", "🧮", "calc ", 95),
             new("hint:clip", OmnisearchResultKind.Clipboard, OmnisearchActionType.FillQueryPrefix,
-                "clip <query>", "Search and copy from local Clipboard History", "CLIP", "📋", "clip ", 90),
-            new("cmd:mute", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
-                "Toggle System Mute", "Mute or unmute system audio immediately", "CMD", "🔇", "mute", 85),
-            new("cmd:settings", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
-                "VisorTray Settings", "Configure shortcuts, modules, and search engine", "CMD", "⚙", "settings", 80)
-        ];
+                "clip <query>", "Search and copy from local Clipboard History", "CLIP", "📋", "clip ", 90)
+        };
+
+        if (enableScratchpad)
+        {
+            list.Add(new("hint:note", OmnisearchResultKind.Note, OmnisearchActionType.FillQueryPrefix,
+                "note <text>", "Append a quick note straight to the Notes scratchpad", "NOTE", "📝", "note ", 88));
+        }
+
+        list.Add(new("cmd:mute", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
+            "Toggle System Mute", "Mute or unmute system audio immediately", "CMD", "🔇", "mute", 85));
+        list.Add(new("cmd:settings", OmnisearchResultKind.SystemCommand, OmnisearchActionType.RunSystemCommand,
+            "VisorTray Settings", "Configure shortcuts, modules, and search engine", "CMD", "⚙", "settings", 80));
+
+        return list;
+    }
+
+    public sealed class NotesOmnisearchProvider : IOmnisearchProvider
+    {
+        public IEnumerable<OmnisearchResult> Query(OmnisearchContext context)
+        {
+            if (!context.EnableScratchpad)
+            {
+                yield break;
+            }
+
+            string raw = context.RawQuery.Trim();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                yield break;
+            }
+
+            if (raw.StartsWith("note ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("notes ", StringComparison.OrdinalIgnoreCase))
+            {
+                int spaceIdx = raw.IndexOf(' ');
+                string text = spaceIdx >= 0 ? raw[(spaceIdx + 1)..].Trim() : string.Empty;
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    yield return new OmnisearchResult(
+                        Id: $"note:append:{text}",
+                        Kind: OmnisearchResultKind.Note,
+                        ActionType: OmnisearchActionType.AppendNote,
+                        Title: $"Add Note: {text}",
+                        Subtitle: "Appends a new line to VisorTray Notes scratchpad",
+                        BadgeText: "NOTE",
+                        Glyph: "📝",
+                        Payload: text,
+                        Score: 1170);
+                }
+
+                yield break;
+            }
+
+            if (string.Equals(raw, "notes", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "note", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "scratchpad", StringComparison.OrdinalIgnoreCase))
+            {
+                yield return new OmnisearchResult(
+                    Id: "note:open-tab",
+                    Kind: OmnisearchResultKind.Note,
+                    ActionType: OmnisearchActionType.RunSystemCommand,
+                    Title: "Open Notes Scratchpad",
+                    Subtitle: "View or edit persistent quick notes in VisorTray",
+                    BadgeText: "NOTE",
+                    Glyph: "📝",
+                    Payload: "notes",
+                    Score: 1120);
+
+                yield return new OmnisearchResult(
+                    Id: "note:fill-prefix",
+                    Kind: OmnisearchResultKind.Note,
+                    ActionType: OmnisearchActionType.FillQueryPrefix,
+                    Title: "note <text>",
+                    Subtitle: "Type a quick note to append without opening the tab",
+                    BadgeText: "NOTE",
+                    Glyph: "✏",
+                    Payload: "note ",
+                    Score: 1110);
+            }
+        }
     }
 
     public sealed class TimerOmnisearchProvider : IOmnisearchProvider
@@ -380,11 +456,14 @@ public sealed partial class OmnisearchEngine
                     Score: 980);
             }
 
-            // Don't offer generic fallback web search when user is clearly using clip/calc/timer prefixes
+            // Don't offer generic fallback web search when user is clearly using clip/calc/timer/note prefixes
             if (raw.StartsWith("clip", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("calc", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("timer", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("t ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("note ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("notes ", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "notes", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith('='))
             {
                 yield break;
@@ -522,6 +601,7 @@ public sealed partial class OmnisearchEngine
             ("shelf", "Open File Shelf", "Jump to staged temporary files", "📎", ["shelf", "files", "file shelf"]),
             ("clipboard", "Open Clipboard History", "Jump to full Clipboard History tab", "📋", ["clipboard", "history", "paste"]),
             ("calendar", "Open Calendar", "View today's meetings and Join links", "📅", ["calendar", "meetings", "schedule", "outlook"]),
+            ("notes", "Open Notes Scratchpad", "Jump to persistent quick-notes scratchpad", "📝", ["notes", "scratchpad", "memo"]),
             ("media", "Open Now Playing", "Jump to media controls & audio switcher", "🎵", ["now playing", "media", "music", "audio"]),
             ("refresh-apps", "Refresh App Index", "Rescan installed Windows apps & Start Menu", "↻", ["refresh apps", "reindex", "rescan"])
         ];
@@ -533,13 +613,19 @@ public sealed partial class OmnisearchEngine
                 raw.StartsWith("search ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("g ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("clip ", StringComparison.OrdinalIgnoreCase) ||
-                raw.StartsWith("calc ", StringComparison.OrdinalIgnoreCase))
+                raw.StartsWith("calc ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("note ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("notes ", StringComparison.OrdinalIgnoreCase))
             {
                 yield break;
             }
 
             foreach (var cmd in Commands)
             {
+                if (cmd.Key == "notes" && !context.EnableScratchpad)
+                {
+                    continue;
+                }
                 int bestScore = FuzzyMatcher.Score(raw, cmd.Title);
                 foreach (string kw in cmd.Keywords)
                 {
@@ -585,6 +671,9 @@ public sealed partial class OmnisearchEngine
                 string.Equals(raw, "timer", StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(raw, "timers", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("t ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("note ", StringComparison.OrdinalIgnoreCase) ||
+                raw.StartsWith("notes ", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(raw, "notes", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith("calc ", StringComparison.OrdinalIgnoreCase) ||
                 raw.StartsWith('='))
             {

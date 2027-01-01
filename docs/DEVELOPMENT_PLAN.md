@@ -149,10 +149,88 @@
 
 ---
 
-## Future Roadmap (`v0.3.0`)
+## `v0.3.0` Development Action Plan (`v0.3.0-beta`)
 
-### Stage 9 (`v0.3.0`) — Ambient Utilities, Quick Launch Pins & Notification Ping
-- **Pinned Apps & Bookmarks (Quick Launch Empty State):** When nothing is playing, clicking the visor opens a **Quick Launch** view with up to 4–5 user-pinned Windows apps (reusing `v0.2.0`'s local app indexer + shell icons) and/or browser bookmarks (open in default browser, with optional local import from Chrome/Edge/Brave/Firefox bookmarks), switching seamlessly back to full Now Playing controls whenever media is active.
-- **Ephemeral Scratchpad Tab:** Minimalist, auto-saved local plain-text scratchpad (`%LOCALAPPDATA%\VisorTray\scratchpad.txt`) inside the visor for jotting down phone numbers, ticket IDs, or quick call notes without opening Notepad (with quick Copy All / Clear actions).
-- **Bluetooth & Peripheral Battery Peeks:** Query connected Bluetooth audio/HID device battery levels (PnP `DEVPKEY_Bluetooth_Battery` / BLE Battery Service) to show battery percentages right inside the audio device switcher, plus an optional low-battery peek.
-- **Windows Notification Ping / Subtle Peek:** Listen for incoming Windows toast notifications (via WinRT `UserNotificationListener` where package identity is available, or lightweight UI Automation toast-arrival fallback for the unpackaged portable `.exe`) to trigger a brief, non-intrusive visual pulse/ping on the visor pill—respecting Privacy Mode and Do Not Disturb / Focus Assist.
+- **Target Version:** `v0.3.0`
+- **Active Development Branch:** `v0.3.0-beta` (branched from `main` at `v0.2.0`; do **not** merge to `main` until all `v0.3.0` test gates pass and are confirmed).
+- **Workflow Rule:** Stop after every sub-stage (`9A`–`9F`), run `dotnet test`, atomically cross-publish `publish/win-x64/VisorTray.exe`, push to `v0.3.0-beta`, print the **Windows Test Gate** checklist, and wait for user confirmation before starting the next sub-stage.
+
+---
+
+### Stage 9A (`v0.3.0`) — `v0.3.0` Settings Foundation & Pinned Apps / Bookmarks (Quick Launch Empty State)
+- **Settings Foundation:** Extend `VisorSettings` with `v0.3.0` toggles and data models (`EnableQuickLaunch`, `PinnedQuickLaunchItems` up to 5 entries, `EnableScratchpad`, `EnableBluetoothBattery`, `EnableLowBatteryPeek`, `EnableNotificationPing`) with `SettingsStore` normalization & round-trip tests.
+- **Local Bookmark Importer & Quick Launch Store (`VisorTray.Core`):**
+  - Pure-C# `QuickLaunchManager` (add/remove/reorder up to 5 pinned apps or URLs) and read-only Chromium `Bookmarks` JSON parser (Chrome, Edge, Brave — 100% local, zero network calls) with xUnit tests.
+- **Quick Launch Empty State (`NowPlayingCard`):**
+  - When no media session is active, swap the `"Nothing Playing"` empty state for a crisp **Quick Launch Dock** (up to 5 pinned tiles with real shell icons for apps and clean colour-coded badges for browser bookmarks), keeping the Volume + Output/Input switcher anchored underneath.
+  - Inline **`+ Pin`** picker allowing users to pin installed apps (reusing `WindowsAppIndexerService`), pick bookmarks imported from their local browser, or enter a custom URL — plus remove/unpin right from the tile.
+  - Automatically returns to full Now Playing media controls the moment Spotify/YouTube/VLC starts playing.
+- **Windows Test Gate 9A:** Verify `dotnet test` passes; pin up to 5 apps and browser bookmarks (including local browser bookmark import), confirm clicking the idle pill opens Quick Launch and launches apps/bookmarks cleanly, verify playing media swaps smoothly back to Now Playing and returns to Quick Launch when stopped, and confirm pins persist across restarts.
+
+### Stage 9B (`v0.3.0`) — Ephemeral Scratchpad Tab (`Notes`)
+- **Local Scratchpad Store (`VisorTray.Core`):**
+  - Pure-C# `LocalScratchpadStore` saving plain text atomically to `%LOCALAPPDATA%\VisorTray\scratchpad.txt` with debounced auto-save, line/character counts, and unit tests.
+- **Scratchpad UI & Omnisearch Quick-Append:**
+  - Add a clean **Notes** tab in the expanded visor with a dark borderless multiline editor (activates cleanly on click via `WM_MOUSEACTIVATE` and restores `WS_EX_NOACTIVATE` on collapse), subtle auto-saved badge, **Copy All**, and **Clear**.
+  - Plug `notes` / `note <text>` into `OmnisearchEngine` so typing `note call back 07700 900123` from `Ctrl+Alt+K` appends a line straight to the scratchpad without even opening the tab.
+- **Windows Test Gate 9B:** Verify `dotnet test` passes; type notes, collapse & restart VisorTray to confirm persistence, test **Copy All**, **Clear**, and `Ctrl+Alt+K` → `note <text>`, and confirm zero focus steal when hovering/scrolling outside the text editor.
+
+### Stage 9C (`v0.3.0`) — Bluetooth & Peripheral Battery Peeks
+- **Pure-C# Battery Evaluator (`VisorTray.Core`):**
+  - `BluetoothBatteryEvaluator` matching PnP Bluetooth device names to audio endpoints, formatting clean battery badges (`85%`, `20%`), and tracking low-battery alert cooldowns (`<= 20%`, once per charge cycle) with unit tests.
+- **Native Windows PnP Battery Query (`BluetoothBatteryService`):**
+  - Queries connected Bluetooth audio & HID device battery levels via `SetupDi` / `CM_Get_DevNode_PropertyW(DEVPKEY_Bluetooth_Battery)` (`{104EA319-6EE2-4701-BD47-8DDBF425BBE5}, 2`) on a lightweight background pass (triggered on device connect/disconnect and lazily when opening the audio switcher — ~0% idle CPU).
+- **Audio Switcher Badges & Low-Battery Peek:**
+  - Show live battery % pills next to matching Bluetooth devices inside both the **🎧 Output** and **🎙 Input** switchers.
+  - Optional heads-up low-battery peek (`🪫 <Device Name> · 15%`) when a connected peripheral drops to `<= 20%`.
+- **Windows Test Gate 9C:** Verify `dotnet test` passes; connect Bluetooth headphones/mouse/keyboard reporting Windows battery %, verify battery % displays cleanly in the audio device switcher, test hotplug connect/disconnect, and confirm idle CPU stays at `0%`.
+
+### Stage 9D (`v0.3.0`) — Windows Notification Ping / 3-Second Peek & Outward Green Pulse
+- **Settings Foundation:** Two independent toggles in `VisorSettings` & Settings UI:
+  - `EnableNotificationPing` (**Pulse on Notification**, default `On`): master toggle for reacting to incoming Windows toast notifications (when `Off`, nothing happens).
+  - `EnableNotificationPeek` (**3-Second Notification Peek**, default `Off`): when `On`, expands to a 3-second notification peek; when `Off` (with `EnableNotificationPing` `On`), stays in Compact Pill or Auto-Hide Edge Strip and fires only the outward green pulse.
+- **Notification Filter & Rate Limiter (`VisorTray.Core`):**
+  - `NotificationPingPolicy` handling cooldown/burst coalescing, Privacy Mode masking (hides notification text/body while keeping a subtle generic ping), and Do Not Disturb / Focus Assist suppression (`SHQueryUserNotificationState`), backed by unit tests.
+- **Lightweight Toast Watcher (`WindowsNotificationMonitorService`):**
+  - Listens for incoming Windows toast notifications locally via UI Automation (`WindowOpenedEvent` filtered strictly to native Windows toast windows — works cleanly on both portable `.exe` and Inno Setup installs without MSIX packaging).
+- **Outward Green Pulse + Optional 3-Second Peek Animation:**
+  - **Peek On (`EnableNotificationPing && EnableNotificationPeek`):** Visor expands smoothly to a **3-second notification peek** (showing notification summary, masked under Privacy Mode) paired with an **outward green pulse ring/glow radiating off the outside edges of the whole pill**, then cleanly collapses after 3 seconds.
+  - **Peek Off (`EnableNotificationPing && !EnableNotificationPeek`):** No expansion — fires only the **outward green pulse** around the Compact Pill (or radiating cleanly off the **bottom and sides of the Auto-Hide Edge Strip** when Auto-Hide mode is active).
+  - **Pulse Off (`!EnableNotificationPing`):** Completely silent (nothing happens).
+  - Respects **Privacy Mode**, **Reduce Motion**, **Fullscreen Auto-Hide**, and **Focus Assist / Do Not Disturb**, with zero focus steal.
+- **Windows Test Gate 9D:** Verify `dotnet test` passes; trigger test Windows notifications (Teams/Discord/Outlook/toast), confirm (1) 3-second peek + outward green pill pulse when both toggles are On, (2) pulse-only on Compact Pill and bottom/sides of Auto-Hide Edge Strip when Notification Peek is Off, (3) total silence when Pulse on Notification is Off, (4) burst coalescing, Privacy Mode masking, Fullscreen/Focus Assist suppression, zero focus steal, and `0%` idle CPU.
+
+### Stage 9E (`v0.3.0`) — Clipboard Item-Count Retention (`Last 5 / 10 / 25` Items) & Dark Scrollbar Polish
+- **Count-Based Clipboard Retention (`VisorTray.Core` & SQLite):**
+  - Replace day/hour-based `ClipboardRetentionHours` with count-based **`ClipboardMaxItems`** (`5`, `10`, or `25` — default `25`, with **Pinned** items always exempt from pruning) so Clipboard History never accumulates hundreds of items and stays snappy with zero lag.
+  - Prune excess unpinned entries (and delete orphaned image files in `%LOCALAPPDATA%\VisorTray\clipboard_images`) cleanly in `SqliteClipboardHistoryStore` on every new copy, startup, and setting change, with graceful migration of existing `settings.json` files and xUnit tests.
+- **Settings & UI Polish:**
+  - Replace the Clipboard Retention dropdown in **`VisorTray Settings`** with **`Last 5 items`**, **`Last 10 items`**, and **`Last 25 items`** (keeping `"Pinned items are always kept"`).
+  - Add a live **Search Settings** bar pinned at the top of **`VisorTray Settings`** and reorganize the large `MODULES & RETENTION` card into cleaner, refined category cards (**Privacy & Security**, **Media & Quick Launch**, **Notifications & Peeks**, **File Shelf & Downloads**, **Clipboard, Omnisearch & Notes**, **Outlook Calendar**).
+  - Promote the slim dark `ScrollBar` style from `SettingsWindow.xaml` into `App.xaml` so Calendar, Clipboard, File Shelf, Notes, and Bluetooth Battery lists all match the dark theme cleanly.
+- **Windows Test Gate 9E:** Verify `dotnet test` passes; set retention to `Last 5 items`, copy 8+ items (with 1–2 pinned) and confirm only the 5 newest unpinned items + all pinned items remain with instant scrolling/opening, switch between `5 / 10 / 25`, confirm orphaned screenshots are deleted, and verify dark scrollbars across all visor tabs.
+
+### Stage 9F (`v0.3.0`) — Merge `v0.2.1` Signed Updates, User Guide, README, Screenshots & `v0.3.0` Release Sign-Off
+- Merge `main` (`v0.2.1` signed self-updates, `CHANGELOG.md`, `update-keys.txt`, draft-only release workflow, silent Inno Setup relaunch) cleanly into `v0.3.0-beta` (and wire Notes scratchpad flush/guard into `UpdateReadinessGuard`).
+- Polish **`VisorTray Settings`** with all `v0.3.0` module toggles and clean layout spacing.
+- Update built-in **`UserGuideControl`**, **`README.md`**, **`CHANGELOG.md`** (`## 0.3.0`), and `docs/screenshots/` for `v0.3.0`.
+- Bump version to `0.3.0` across `VisorTray.csproj`, `VisorTray.Core.csproj`, `app.manifest`, and `installer/VisorTray.iss`.
+- Run full `dotnet test` suite and atomically build `publish/win-x64/VisorTray.exe`.
+- **Windows Test Gate 9F (Final `v0.3.0` Sign-Off):** Full end-to-end Windows regression check + `0%` idle CPU check → upon user confirmation, merge `v0.3.0-beta` to `main`, release `v0.3.0` via your signed draft release flow, and delete `v0.3.0-beta`.
+
+---
+
+## Pre-`v1.0.0` Release Readiness Checklist (Mandatory Sign-Off Gate)
+
+> **Hard Gate Rule:** Do **NOT** bump to or release `v1.0.0` until the user has explicitly reviewed and signed off on **every** item below after `v0.3.0` has shipped and soaked.
+
+- [ ] **1. Real-World Soak of `v0.3.0` Native Windows Interop Hooks:**
+  - Verify Stage 9C (`SetupDi` / `DEVPKEY_Bluetooth_Battery`) and Stage 9D (UI Automation `WindowOpenedEvent` toast watcher) across daily Windows 10/11 usage with zero handle/memory leaks, zero OS-build quirks, and verified `0%` idle CPU.
+- [ ] **2. Decompose `VisorWindow.xaml.cs` (~4,500 lines):**
+  - Extract major tab/card surfaces and overlays out of `VisorWindow.xaml.cs` into dedicated controls/partial modules so `1.x` maintenance and bug fixes stay isolated and low-risk.
+- [ ] **3. Distribution Trust & SmartScreen Readiness:**
+  - Decide and implement binary signing (Authenticode / Trusted Signing) for `VisorTray.exe` and `VisorTray-Setup.exe` in `.github/workflows/release.yml` and/or publish `SHA256SUMS.txt` release checksums.
+- [ ] **4. Operational Hardening & Schema Freeze:**
+  - [ ] **Settings schema freeze:** Add `SchemaVersion` to `VisorSettings` and audit/remove or wire unused properties (`TargetMonitorDeviceName`, `AccentHex`) before freezing the `1.0` config contract.
+  - [ ] **Portable vs. installer update flow:** Ensure `UpdateCheckService` / tray update action routes portable `.exe` users appropriately (or offers the right download/release page) rather than always launching `VisorTray-Setup.exe`.
+  - [ ] **Crash log rotation & uninstall cleanup:** Add size cap / rotation to `CrashLogger` (`crash.log`) and add an optional user-data cleanup step on uninstall in `installer/VisorTray.iss`.

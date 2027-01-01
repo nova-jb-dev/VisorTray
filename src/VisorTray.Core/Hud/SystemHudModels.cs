@@ -8,7 +8,9 @@ public enum VisorHudKind
     MeetingAlert,
     DownloadPeek,
     DeviceConnected,
-    TimerComplete
+    TimerComplete,
+    BluetoothLowBattery,
+    NotificationPeek
 }
 
 public readonly record struct VolumeHudSnapshot(float LevelScalar, bool IsMuted)

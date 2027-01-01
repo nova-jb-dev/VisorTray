@@ -109,20 +109,91 @@ public sealed class ClipboardHistoryTests : IDisposable
         Assert.Single(filtered);
         Assert.Equal(ClipboardItemKind.Color, filtered[0].Kind);
 
-        // Prune 7-day retention deletes oldUnpinned, keeps oldPinned and fresh color
-        int pruned = await store.PruneExpiredAsync(TimeSpan.FromDays(7));
+        // Prune to 1 newest unpinned item deletes oldUnpinned, keeps oldPinned and fresh color
+        int pruned = await store.PruneExcessUnpinnedAsync(maxUnpinnedItems: 1);
         Assert.Equal(1, pruned);
 
         var remaining = await store.QueryAsync();
         Assert.Equal(2, remaining.Count);
         Assert.DoesNotContain(remaining, e => e.Id == oldUnpinned.Id);
         Assert.Contains(remaining, e => e.Id == oldPinned.Id);
+        Assert.Contains(remaining, e => e.Id == color.Id);
 
         // ClearUnpinned removes color, keeps pinned item
         await store.ClearUnpinnedAsync();
         var afterClear = await store.QueryAsync();
         Assert.Single(afterClear);
         Assert.Equal(oldPinned.Id, afterClear[0].Id);
+    }
+
+    [Fact]
+    public async Task SqliteStore_PruneExcessUnpinned_KeepsNewestNAndAllPinned_AndDeletesOrphanedImages()
+    {
+        var store = new SqliteClipboardHistoryStore(_dbPath);
+        DateTimeOffset baseTime = DateTimeOffset.UtcNow.AddMinutes(-30);
+
+        // Add 2 pinned items (oldest timestamps)
+        var pin1 = await store.AddAsync(new ClipboardEntry(
+            Id: string.Empty,
+            Kind: ClipboardItemKind.Text,
+            TextPreview: "Pin 1",
+            ContentHash: SqliteClipboardHistoryStore.ComputeTextHash("Pin 1"),
+            CapturedUtc: baseTime.AddMinutes(1),
+            IsPinned: true,
+            FullText: "Pin 1"));
+
+        var pin2 = await store.AddAsync(new ClipboardEntry(
+            Id: string.Empty,
+            Kind: ClipboardItemKind.Text,
+            TextPreview: "Pin 2",
+            ContentHash: SqliteClipboardHistoryStore.ComputeTextHash("Pin 2"),
+            CapturedUtc: baseTime.AddMinutes(2),
+            IsPinned: true,
+            FullText: "Pin 2"));
+
+        // Add oldest unpinned image (should be pruned + file deleted)
+        byte[] oldImgBytes = [137, 80, 78, 71, 13, 10, 26, 10, 9, 8, 7];
+        string oldImgHash = SqliteClipboardHistoryStore.ComputeSha256Hex(oldImgBytes);
+        string oldImgPath = store.SaveImagePayload(oldImgHash, oldImgBytes);
+        var oldImgEntry = await store.AddAsync(new ClipboardEntry(
+            Id: string.Empty,
+            Kind: ClipboardItemKind.Image,
+            TextPreview: "Old image",
+            ContentHash: oldImgHash,
+            CapturedUtc: baseTime.AddMinutes(3),
+            IsPinned: false,
+            PayloadPath: oldImgPath));
+
+        // Add 6 more unpinned text items (total 7 unpinned)
+        var unpinnedIds = new List<string> { oldImgEntry.Id };
+        for (int i = 1; i <= 6; i++)
+        {
+            var entry = await store.AddAsync(new ClipboardEntry(
+                Id: string.Empty,
+                Kind: ClipboardItemKind.Text,
+                TextPreview: $"Item {i}",
+                ContentHash: SqliteClipboardHistoryStore.ComputeTextHash($"Item {i}"),
+                CapturedUtc: baseTime.AddMinutes(3 + i),
+                IsPinned: false,
+                FullText: $"Item {i}"));
+            unpinnedIds.Add(entry.Id);
+        }
+
+        // Prune to Last 5 unpinned items -> removes oldImgEntry + Item 1 (2 items)
+        int removed = await store.PruneExcessUnpinnedAsync(5);
+        Assert.Equal(2, removed);
+        Assert.False(File.Exists(oldImgPath));
+
+        var remaining = await store.QueryAsync();
+        Assert.Equal(7, remaining.Count); // 2 pinned + 5 newest unpinned
+        Assert.Contains(remaining, e => e.Id == pin1.Id);
+        Assert.Contains(remaining, e => e.Id == pin2.Id);
+        Assert.DoesNotContain(remaining, e => e.Id == unpinnedIds[0]);
+        Assert.DoesNotContain(remaining, e => e.Id == unpinnedIds[1]);
+        for (int i = 2; i < unpinnedIds.Count; i++)
+        {
+            Assert.Contains(remaining, e => e.Id == unpinnedIds[i]);
+        }
     }
 
     [Fact]

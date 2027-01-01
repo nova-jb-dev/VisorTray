@@ -27,5 +27,5 @@ public interface IClipboardHistoryStore
     Task SetPinnedAsync(string id, bool pinned, CancellationToken cancellationToken = default);
     Task DeleteAsync(string id, CancellationToken cancellationToken = default);
     Task ClearUnpinnedAsync(CancellationToken cancellationToken = default);
-    Task<int> PruneExpiredAsync(TimeSpan maxAge, CancellationToken cancellationToken = default);
+    Task<int> PruneExcessUnpinnedAsync(int maxUnpinnedItems, CancellationToken cancellationToken = default);
 }

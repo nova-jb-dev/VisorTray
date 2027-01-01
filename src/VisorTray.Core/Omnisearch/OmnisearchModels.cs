@@ -12,7 +12,8 @@ public enum OmnisearchResultKind
     Clipboard,
     SystemCommand,
     Url,
-    Timer
+    Timer,
+    Note
 }
 
 public enum OmnisearchActionType
@@ -26,7 +27,8 @@ public enum OmnisearchActionType
     StartTimer,
     ToggleTimerPause,
     CancelTimer,
-    CancelAllTimers
+    CancelAllTimers,
+    AppendNote
 }
 
 public sealed record InstalledAppEntry(
@@ -54,7 +56,8 @@ public sealed record OmnisearchContext(
     IReadOnlyList<InstalledAppEntry> Apps,
     IReadOnlyList<ClipboardEntry> ClipboardEntries,
     bool PrivacyMode,
-    IReadOnlyList<VisorTimerSnapshot>? ActiveTimers = null);
+    IReadOnlyList<VisorTimerSnapshot>? ActiveTimers = null,
+    bool EnableScratchpad = true);
 
 /// <summary>
 /// Extensible provider contract so future quick actions (timers, snippets, integrations)

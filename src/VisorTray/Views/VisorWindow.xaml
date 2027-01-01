@@ -14,6 +14,27 @@
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
     <Grid x:Name="RootCanvas" Background="Transparent">
+        <!-- Outward green notification pulse ring (behind PillSurface, completely click-through) -->
+        <Border x:Name="NotificationPulseRing"
+                Width="246"
+                Height="34"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top"
+                Background="Transparent"
+                BorderBrush="#FF22C55E"
+                BorderThickness="2"
+                CornerRadius="0,0,17,17"
+                Opacity="0"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect Color="#22C55E"
+                                  BlurRadius="14"
+                                  ShadowDepth="0"
+                                  Opacity="0.80" />
+            </Border.Effect>
+        </Border>
+
         <Border x:Name="PillSurface"
                 Width="246"
                 Height="34"
@@ -80,7 +101,7 @@
                             </Grid.ColumnDefinitions>
 
                         <!-- Left visual: status dot(s) (green ring when update available; green/orange when cam/mic active) or album art -->
-                        <Grid Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
+                        <Grid x:Name="HeaderLeftVisualHost" Grid.Column="0" VerticalAlignment="Center" Margin="0,0,9,0">
                             <StackPanel x:Name="AccentDotsPanel"
                                         Orientation="Horizontal"
                                         VerticalAlignment="Center">
@@ -253,6 +274,92 @@
                                 <Border x:Name="WaveBar3" Width="2.5" Height="7" CornerRadius="1.25" Margin="0,0,2,0" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
                                 <Border x:Name="WaveBar4" Width="2.5" Height="4" CornerRadius="1.25" VerticalAlignment="Center" Background="{StaticResource VisorAccentBrush}" />
                             </StackPanel>
+
+                            <!-- Stage 9C: Compact Pill circular Bluetooth battery ring (visible in Compact Pill idle mode) -->
+                            <Grid x:Name="CompactBluetoothBatteryRing"
+                                  Visibility="Collapsed"
+                                  Width="16"
+                                  Height="16"
+                                  Margin="0,0,6,0"
+                                  VerticalAlignment="Center"
+                                  Background="Transparent"
+                                  Cursor="Hand"
+                                  ToolTipService.InitialShowDelay="120"
+                                  ToolTipService.ShowDuration="15000"
+                                  ToolTipService.Placement="Bottom"
+                                  ToolTipService.VerticalOffset="6"
+                                  MouseEnter="BluetoothBatteryChip_MouseEnter"
+                                  PreviewMouseLeftButtonDown="BluetoothBatteryChip_PreviewMouseLeftButtonDown">
+                                <Ellipse Width="13"
+                                         Height="13"
+                                         Stroke="#2EFFFFFF"
+                                         StrokeThickness="2"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center" />
+                                <Path x:Name="CompactBluetoothBatteryArc"
+                                      Stroke="#FF34D399"
+                                      StrokeThickness="2"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      Width="16"
+                                      Height="16" />
+                                <Ellipse x:Name="CompactBluetoothBatteryCenterDot"
+                                         Width="3.5"
+                                         Height="3.5"
+                                         Fill="#FF34D399"
+                                         HorizontalAlignment="Center"
+                                         VerticalAlignment="Center" />
+                            </Grid>
+
+                            <!-- Stage 9C: Peek pill Bluetooth battery indicator (coloured by lowest BT device; hover tooltip + click to pin BT menu) -->
+                            <Border x:Name="BluetoothBatteryChip"
+                                    Visibility="Collapsed"
+                                    Background="#18FFFFFF"
+                                    BorderBrush="#33FFFFFF"
+                                    BorderThickness="1"
+                                    CornerRadius="8"
+                                    Padding="7,3.5"
+                                    Margin="6,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Cursor="Hand"
+                                    ToolTipService.InitialShowDelay="120"
+                                    ToolTipService.ShowDuration="15000"
+                                    ToolTipService.Placement="Bottom"
+                                    ToolTipService.VerticalOffset="6"
+                                    MouseEnter="BluetoothBatteryChip_MouseEnter"
+                                    MouseLeave="BluetoothBatteryChip_MouseLeave"
+                                    PreviewMouseLeftButtonDown="BluetoothBatteryChip_PreviewMouseLeftButtonDown">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Grid VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Border x:Name="BluetoothBatteryIconShell"
+                                                Grid.Column="0"
+                                                Width="16"
+                                                Height="9.5"
+                                                CornerRadius="2.2"
+                                                BorderBrush="#FF34D399"
+                                                BorderThickness="1.3"
+                                                Padding="1.2">
+                                            <Border x:Name="BluetoothBatteryIconFill"
+                                                    HorizontalAlignment="Left"
+                                                    Width="10"
+                                                    CornerRadius="1"
+                                                    Background="#FF34D399" />
+                                        </Border>
+                                        <Border x:Name="BluetoothBatteryIconCap"
+                                                Grid.Column="1"
+                                                Width="2"
+                                                Height="4.5"
+                                                Margin="1,0,0,0"
+                                                CornerRadius="0,1,1,0"
+                                                Background="#FF34D399"
+                                                VerticalAlignment="Center" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
 
                             <Border x:Name="StatusBadge"
                                     Background="{StaticResource VisorAccentSoftBrush}"
@@ -507,6 +614,58 @@
                                         Click="TimerDismissButton_Click" />
                             </StackPanel>
                         </Grid>
+
+                        <!-- Transient Windows Notification 3-Second Peek (read-only, zero focus steal) -->
+                        <Grid x:Name="NotificationPeekOverlay"
+                              Visibility="Collapsed"
+                              VerticalAlignment="Center">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="26"
+                                    Height="26"
+                                    CornerRadius="7"
+                                    Background="#2622C55E"
+                                    BorderBrush="#6622C55E"
+                                    BorderThickness="1"
+                                    Margin="0,0,9,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock x:Name="NotificationPeekGlyphText"
+                                           Text="🔔"
+                                           FontFamily="Segoe UI Emoji, Segoe UI Symbol, Segoe UI"
+                                           FontSize="12.5"
+                                           Foreground="#FF4ADE80"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                <TextBlock x:Name="NotificationPeekTitleText"
+                                           Text="New notification"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11.5"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="NotificationPeekSubtitleText"
+                                           Text="Windows notification"
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="9.5"
+                                           Foreground="#FF86EFAC"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Ellipse Grid.Column="2"
+                                     Width="7"
+                                     Height="7"
+                                     Fill="#FF22C55E"
+                                     VerticalAlignment="Center"
+                                     Margin="2,0,2,0" />
+                        </Grid>
                     </Grid>
 
                     <!-- Expanded body (fades in smoothly as spring expands) -->
@@ -597,27 +756,42 @@
                                 BorderThickness="1"
                                 CornerRadius="10"
                                 Padding="3">
-                            <UniformGrid Columns="4">
+                            <UniformGrid x:Name="ModuleTabGrid" Columns="5">
                                 <Button x:Name="TabNowPlaying"
                                         Content="Now Playing"
+                                        Padding="6,5"
+                                        FontSize="11"
                                         Style="{StaticResource VisorTabButtonStyle}"
                                         Click="TabButton_Click"
                                         Tag="0" />
                                 <Button x:Name="TabShelf"
                                         Content="File Shelf"
+                                        Padding="6,5"
+                                        FontSize="11"
                                         Style="{StaticResource VisorTabButtonStyle}"
                                         Click="TabButton_Click"
                                         Tag="1" />
                                 <Button x:Name="TabClipboard"
                                         Content="Clipboard"
+                                        Padding="6,5"
+                                        FontSize="11"
                                         Style="{StaticResource VisorTabButtonStyle}"
                                         Click="TabButton_Click"
                                         Tag="2" />
                                 <Button x:Name="TabCalendar"
                                         Content="Calendar"
+                                        Padding="6,5"
+                                        FontSize="11"
                                         Style="{StaticResource VisorTabButtonStyle}"
                                         Click="TabButton_Click"
                                         Tag="3" />
+                                <Button x:Name="TabNotes"
+                                        Content="Notes"
+                                        Padding="6,5"
+                                        FontSize="11"
+                                        Style="{StaticResource VisorTabButtonStyle}"
+                                        Click="TabButton_Click"
+                                        Tag="4" />
                             </UniformGrid>
                         </Border>
 
@@ -631,108 +805,157 @@
                                     CornerRadius="12"
                                     Padding="12,10">
                                 <Grid>
-                                    <!-- Active Now Playing view -->
+                                    <!-- Active Now Playing / Quick Launch Empty State view -->
                                     <Grid x:Name="NowPlayingActiveGrid">
                                         <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
-                                            <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
                                         </Grid.RowDefinitions>
 
-                                        <!-- Multi-session switcher (visible when 2+ media apps active) -->
-                                        <StackPanel x:Name="SessionSwitcherPanel"
-                                                    Grid.Row="0"
-                                                    Orientation="Horizontal"
-                                                    Margin="0,0,0,7"
-                                                    Visibility="Collapsed" />
+                                        <!-- Upper area A: Active Media Controls (compact player + narrow Quick Launch pin strip) -->
+                                        <Grid x:Name="NowPlayingMediaSection" Grid.Row="0">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
 
-                                        <!-- Artwork + Metadata + Transport controls -->
-                                        <Grid Grid.Row="1">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
+                                            <!-- Top narrow utility bar: Pinned Quick Launch icons (left) + Multi-session switcher (right) -->
+                                            <Grid x:Name="MediaTopUtilityRow"
+                                                  Grid.Row="0"
+                                                  Margin="0,0,0,6"
+                                                  Visibility="Collapsed">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
 
-                                            <Border Grid.Column="0"
-                                                    Width="56"
-                                                    Height="56"
-                                                    CornerRadius="10"
-                                                    Background="#1AFFFFFF"
-                                                    BorderBrush="#1FFFFFFF"
-                                                    BorderThickness="1"
-                                                    ClipToBounds="True"
-                                                    Margin="0,0,11,0">
-                                                <Grid>
-                                                    <TextBlock x:Name="ExpandedArtFallback"
-                                                               Text="♪"
-                                                               FontSize="22"
-                                                               Foreground="{StaticResource VisorAccentBrush}"
-                                                               HorizontalAlignment="Center"
-                                                               VerticalAlignment="Center" />
-                                                    <Image x:Name="ExpandedArtImage"
-                                                           Stretch="UniformToFill"
-                                                           RenderOptions.BitmapScalingMode="HighQuality" />
-                                                </Grid>
-                                            </Border>
-
-                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                <Border x:Name="ExpandedSourceBadge"
-                                                        HorizontalAlignment="Left"
-                                                        Background="#2238BDF8"
-                                                        CornerRadius="5"
-                                                        Padding="6,1.5"
-                                                        Margin="0,0,0,3">
-                                                    <TextBlock x:Name="ExpandedSourceText"
-                                                               Text="Spotify"
-                                                               FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                               FontSize="9.5"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="{StaticResource VisorAccentBrush}" />
-                                                </Border>
-                                                <TextBlock x:Name="ExpandedTrackTitle"
-                                                           Text="Nothing Playing"
-                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                           FontSize="13.5"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource VisorTextPrimaryBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock x:Name="ExpandedTrackArtist"
-                                                           Text="Play media in Spotify, YouTube, or VLC"
-                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
-                                                           FontSize="11.5"
-                                                           Foreground="{StaticResource VisorTextMutedBrush}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="2"
-                                                        Orientation="Horizontal"
+                                                <Border x:Name="QuickLaunchMiniStripBorder"
+                                                        Grid.Column="0"
+                                                        Visibility="Collapsed"
+                                                        Background="#0FFFFFFF"
+                                                        BorderBrush="#1CFFFFFF"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="5,2"
                                                         VerticalAlignment="Center">
-                                                <Button x:Name="PrevTrackButton"
-                                                        Style="{StaticResource VisorTransportButtonStyle}"
-                                                        ToolTip="Previous"
-                                                        Click="PrevTrackButton_Click">
-                                                    <TextBlock Text="⏮" FontSize="12" />
-                                                </Button>
-                                                <Button x:Name="PlayPauseButton"
-                                                        Style="{StaticResource VisorPlayButtonStyle}"
-                                                        Margin="4,0"
-                                                        ToolTip="Play / Pause"
-                                                        Click="PlayPauseButton_Click">
-                                                    <TextBlock x:Name="PlayPauseGlyph" Text="▶" FontSize="13" />
-                                                </Button>
-                                                <Button x:Name="NextTrackButton"
-                                                        Style="{StaticResource VisorTransportButtonStyle}"
-                                                        ToolTip="Next"
-                                                        Click="NextTrackButton_Click">
-                                                    <TextBlock Text="⏭" FontSize="12" />
-                                                </Button>
-                                            </StackPanel>
-                                        </Grid>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="⚡"
+                                                                   FontSize="9.5"
+                                                                   Foreground="{StaticResource VisorAccentBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="1,0,4,0"
+                                                                   ToolTip="Quick Launch Pins" />
+                                                        <StackPanel x:Name="QuickLaunchMiniIconsPanel"
+                                                                    Orientation="Horizontal"
+                                                                    VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
 
-                                        <!-- Interactive scrub bar -->
-                                        <Grid Grid.Row="2" Margin="0,8,0,0">
+                                                <ScrollViewer Grid.Column="1"
+                                                              HorizontalScrollBarVisibility="Hidden"
+                                                              VerticalScrollBarVisibility="Disabled"
+                                                              HorizontalAlignment="Right"
+                                                              VerticalAlignment="Center"
+                                                              Margin="6,0,0,0">
+                                                    <StackPanel x:Name="SessionSwitcherPanel"
+                                                                Orientation="Horizontal"
+                                                                Visibility="Collapsed" />
+                                                </ScrollViewer>
+                                            </Grid>
+
+                                            <!-- Artwork + Metadata + Transport controls (compact player proportions) -->
+                                            <Grid Grid.Row="1">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <Border Grid.Column="0"
+                                                        Width="46"
+                                                        Height="46"
+                                                        CornerRadius="9"
+                                                        Background="#1AFFFFFF"
+                                                        BorderBrush="#1FFFFFFF"
+                                                        BorderThickness="1"
+                                                        ClipToBounds="True"
+                                                        Margin="0,0,10,0">
+                                                    <Grid>
+                                                        <TextBlock x:Name="ExpandedArtFallback"
+                                                                   Text="♪"
+                                                                   FontSize="20"
+                                                                   Foreground="{StaticResource VisorAccentBrush}"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center" />
+                                                        <Image x:Name="ExpandedArtImage"
+                                                               Stretch="UniformToFill"
+                                                               RenderOptions.BitmapScalingMode="HighQuality" />
+                                                    </Grid>
+                                                </Border>
+
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <Border x:Name="ExpandedSourceBadge"
+                                                            HorizontalAlignment="Left"
+                                                            Background="#2238BDF8"
+                                                            CornerRadius="5"
+                                                            Padding="5,1"
+                                                            Margin="0,0,0,2">
+                                                        <TextBlock x:Name="ExpandedSourceText"
+                                                                   Text="Spotify"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="9"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource VisorAccentBrush}" />
+                                                    </Border>
+                                                    <TextBlock x:Name="ExpandedTrackTitle"
+                                                               Text="Nothing Playing"
+                                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                               FontSize="12.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock x:Name="ExpandedTrackArtist"
+                                                               Text="Play media in Spotify, YouTube, or VLC"
+                                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                               FontSize="10.5"
+                                                               Foreground="{StaticResource VisorTextMutedBrush}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+
+                                                <StackPanel Grid.Column="2"
+                                                            Orientation="Horizontal"
+                                                            VerticalAlignment="Center">
+                                                    <Button x:Name="PrevTrackButton"
+                                                            Style="{StaticResource VisorTransportButtonStyle}"
+                                                            Width="26"
+                                                            Height="26"
+                                                            ToolTip="Previous"
+                                                            Click="PrevTrackButton_Click">
+                                                        <TextBlock Text="⏮" FontSize="11.5" />
+                                                    </Button>
+                                                    <Button x:Name="PlayPauseButton"
+                                                            Style="{StaticResource VisorPlayButtonStyle}"
+                                                            Width="30"
+                                                            Height="30"
+                                                            Margin="4,0"
+                                                            ToolTip="Play / Pause"
+                                                            Click="PlayPauseButton_Click">
+                                                        <TextBlock x:Name="PlayPauseGlyph" Text="▶" FontSize="12" />
+                                                    </Button>
+                                                    <Button x:Name="NextTrackButton"
+                                                            Style="{StaticResource VisorTransportButtonStyle}"
+                                                            Width="26"
+                                                            Height="26"
+                                                            ToolTip="Next"
+                                                            Click="NextTrackButton_Click">
+                                                        <TextBlock Text="⏭" FontSize="11.5" />
+                                                    </Button>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <!-- Interactive scrub bar -->
+                                            <Grid Grid.Row="2" Margin="0,5,0,0">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
@@ -769,9 +992,102 @@
                                                        Foreground="{StaticResource VisorTextMutedBrush}"
                                                        VerticalAlignment="Center" />
                                         </Grid>
+                                        </Grid>
+
+                                        <!-- Upper area B: Stage 9A Quick Launch Empty State (shown when no media is playing) -->
+                                        <Grid x:Name="QuickLaunchEmptySection"
+                                              Grid.Row="0"
+                                              Visibility="Collapsed">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+
+                                            <!-- Quick Launch Header -->
+                                            <Grid Grid.Row="0" Margin="0,0,0,6">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border Background="#2238BDF8"
+                                                            CornerRadius="5"
+                                                            Padding="6,1.5"
+                                                            Margin="0,0,7,0">
+                                                        <TextBlock Text="QUICK LAUNCH"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="9"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource VisorAccentBrush}" />
+                                                    </Border>
+                                                    <TextBlock x:Name="QuickLaunchCountText"
+                                                               Text="0/5 pinned · Nothing playing"
+                                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource VisorTextMutedBrush}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+
+                                                <Button x:Name="QuickLaunchAddPinButton"
+                                                        HorizontalAlignment="Right"
+                                                        Content="+ Pin"
+                                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                                        Background="#2438BDF8"
+                                                        Foreground="{StaticResource VisorAccentBrush}"
+                                                        Padding="8,2.5"
+                                                        FontSize="10"
+                                                        FontWeight="SemiBold"
+                                                        ToolTip="Pin an installed app or browser bookmark (max 5)"
+                                                        Click="QuickLaunchAddPinButton_Click" />
+                                            </Grid>
+
+                                            <!-- Pinned Tiles Dock (1..5 tiles) -->
+                                            <UniformGrid x:Name="QuickLaunchTilesGrid"
+                                                         Grid.Row="1"
+                                                         Rows="1"
+                                                         Columns="5"
+                                                         VerticalAlignment="Center"
+                                                         Visibility="Collapsed" />
+
+                                            <!-- Empty Dock Prompt (0 pins) -->
+                                            <Border x:Name="QuickLaunchZeroStatePanel"
+                                                    Grid.Row="1"
+                                                    Background="#0DFFFFFF"
+                                                    BorderBrush="#1AFFFFFF"
+                                                    BorderThickness="1"
+                                                    CornerRadius="10"
+                                                    Padding="12,8"
+                                                    VerticalAlignment="Center">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,10,0">
+                                                        <TextBlock Text="Pin up to 5 favorite apps or bookmarks"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="11.5"
+                                                                   FontWeight="SemiBold"
+                                                                   Foreground="{StaticResource VisorTextPrimaryBrush}" />
+                                                        <TextBlock Text="Appears when nothing is playing · Swaps back automatically for media"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="10"
+                                                                   Foreground="{StaticResource VisorTextMutedBrush}"
+                                                                   TextTrimming="CharacterEllipsis"
+                                                                   Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1"
+                                                            Content="+ Pin Item"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Background="#2C38BDF8"
+                                                            Foreground="{StaticResource VisorAccentBrush}"
+                                                            Padding="10,5"
+                                                            FontSize="10.5"
+                                                            FontWeight="SemiBold"
+                                                            VerticalAlignment="Center"
+                                                            Click="QuickLaunchAddPinButton_Click" />
+                                                </Grid>
+                                            </Border>
+                                        </Grid>
 
                                         <!-- Volume + Core Audio Output & Input Switcher row -->
-                                        <Grid Grid.Row="3" Margin="0,8,0,0" VerticalAlignment="Bottom">
+                                        <Grid Grid.Row="1" Margin="0,6,0,0" VerticalAlignment="Bottom">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="90" />
@@ -898,6 +1214,207 @@
                                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                                 <StackPanel x:Name="OutputDeviceListPanel" />
                                             </ScrollViewer>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Stage 9A: Inline Quick Launch Pin Picker Overlay (Apps / Bookmarks / Custom URL) -->
+                                    <Border x:Name="QuickLaunchPickerOverlay"
+                                            Visibility="Collapsed"
+                                            Background="#FA0F141F"
+                                            CornerRadius="10"
+                                            Padding="10,8">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="*" />
+                                            </Grid.RowDefinitions>
+
+                                            <!-- Picker Mode Tabs + Close -->
+                                            <Grid Grid.Row="0" Margin="0,0,0,6">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Button x:Name="QuickLaunchModeAppsButton"
+                                                            Content="Apps"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="9,3"
+                                                            Margin="0,0,5,0"
+                                                            FontSize="10.5"
+                                                            Click="QuickLaunchModeAppsButton_Click" />
+                                                    <Button x:Name="QuickLaunchModeBookmarksButton"
+                                                            Content="Bookmarks"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="9,3"
+                                                            Margin="0,0,5,0"
+                                                            FontSize="10.5"
+                                                            Click="QuickLaunchModeBookmarksButton_Click" />
+                                                    <Button x:Name="QuickLaunchModeUrlButton"
+                                                            Content="Custom URL"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Padding="9,3"
+                                                            FontSize="10.5"
+                                                            Click="QuickLaunchModeUrlButton_Click" />
+                                                </StackPanel>
+
+                                                <Button HorizontalAlignment="Right"
+                                                        Style="{StaticResource VisorCloseButtonStyle}"
+                                                        ToolTip="Close Pin Picker"
+                                                        Click="CloseQuickLaunchPickerButton_Click">
+                                                    <TextBlock Text="✕" FontSize="10" />
+                                                </Button>
+                                            </Grid>
+
+                                            <!-- Search Input (Apps / Bookmarks mode) -->
+                                            <Border x:Name="QuickLaunchSearchBorder"
+                                                    Grid.Row="1"
+                                                    Background="#14FFFFFF"
+                                                    BorderBrush="#24FFFFFF"
+                                                    BorderThickness="1"
+                                                    CornerRadius="8"
+                                                    Padding="7,2.5"
+                                                    Margin="0,0,0,5">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0"
+                                                               Text="🔍"
+                                                               FontSize="10"
+                                                               Foreground="{StaticResource VisorTextMutedBrush}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="0,0,6,0" />
+                                                    <TextBox x:Name="QuickLaunchSearchBox"
+                                                             Grid.Column="1"
+                                                             Background="Transparent"
+                                                             BorderThickness="0"
+                                                             Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                             CaretBrush="{StaticResource VisorAccentBrush}"
+                                                             FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                             FontSize="11"
+                                                             VerticalAlignment="Center"
+                                                             TextChanged="QuickLaunchSearchBox_TextChanged"
+                                                             PreviewKeyDown="QuickLaunchPickerInput_PreviewKeyDown" />
+                                                    <TextBlock x:Name="QuickLaunchSearchPlaceholder"
+                                                               Grid.Column="1"
+                                                               Text="Filter installed apps..."
+                                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                               FontSize="10.5"
+                                                               Foreground="{StaticResource VisorTextMutedBrush}"
+                                                               VerticalAlignment="Center"
+                                                               IsHitTestVisible="False" />
+                                                    <Button x:Name="QuickLaunchSearchClearButton"
+                                                            Grid.Column="2"
+                                                            Visibility="Collapsed"
+                                                            Style="{StaticResource VisorCloseButtonStyle}"
+                                                            Width="16"
+                                                            Height="16"
+                                                            Click="QuickLaunchSearchClearButton_Click">
+                                                        <TextBlock Text="✕" FontSize="8.5" />
+                                                    </Button>
+                                                </Grid>
+                                            </Border>
+
+                                            <!-- Results List (Apps / Bookmarks mode) -->
+                                            <Grid x:Name="QuickLaunchListContainer" Grid.Row="2">
+                                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                                    <StackPanel x:Name="QuickLaunchPickerListPanel" />
+                                                </ScrollViewer>
+                                                <TextBlock x:Name="QuickLaunchPickerEmptyText"
+                                                           Visibility="Collapsed"
+                                                           Text="Loading..."
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="10.5"
+                                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center"
+                                                           TextAlignment="Center"
+                                                           TextWrapping="Wrap" />
+                                            </Grid>
+
+                                            <!-- Custom URL Form (URL mode) -->
+                                            <StackPanel x:Name="QuickLaunchCustomUrlPanel"
+                                                        Grid.Row="1"
+                                                        Grid.RowSpan="2"
+                                                        Visibility="Collapsed"
+                                                        VerticalAlignment="Center">
+                                                <Border Background="#14FFFFFF"
+                                                        BorderBrush="#24FFFFFF"
+                                                        BorderThickness="1"
+                                                        CornerRadius="8"
+                                                        Padding="8,4"
+                                                        Margin="0,0,0,6">
+                                                    <Grid>
+                                                        <TextBox x:Name="QuickLaunchUrlBox"
+                                                                 Background="Transparent"
+                                                                 BorderThickness="0"
+                                                                 Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                                 CaretBrush="{StaticResource VisorAccentBrush}"
+                                                                 FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                 FontSize="11.5"
+                                                                 TextChanged="QuickLaunchUrlBox_TextChanged"
+                                                                 PreviewKeyDown="QuickLaunchUrlBox_PreviewKeyDown" />
+                                                        <TextBlock x:Name="QuickLaunchUrlPlaceholder"
+                                                                   Text="https://example.com"
+                                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                   FontSize="11"
+                                                                   Foreground="{StaticResource VisorTextMutedBrush}"
+                                                                   VerticalAlignment="Center"
+                                                                   IsHitTestVisible="False" />
+                                                    </Grid>
+                                                </Border>
+
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Grid.Column="0"
+                                                            Background="#14FFFFFF"
+                                                            BorderBrush="#24FFFFFF"
+                                                            BorderThickness="1"
+                                                            CornerRadius="8"
+                                                            Padding="8,4"
+                                                            Margin="0,0,6,0">
+                                                        <Grid>
+                                                            <TextBox x:Name="QuickLaunchTitleBox"
+                                                                     Background="Transparent"
+                                                                     BorderThickness="0"
+                                                                     Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                                     CaretBrush="{StaticResource VisorAccentBrush}"
+                                                                     FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                     FontSize="11.5"
+                                                                     TextChanged="QuickLaunchTitleBox_TextChanged"
+                                                                     PreviewKeyDown="QuickLaunchUrlBox_PreviewKeyDown" />
+                                                            <TextBlock x:Name="QuickLaunchTitlePlaceholder"
+                                                                       Text="Label (optional, defaults to domain)"
+                                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                                       FontSize="11"
+                                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                                       VerticalAlignment="Center"
+                                                                       IsHitTestVisible="False" />
+                                                        </Grid>
+                                                    </Border>
+                                                    <Button x:Name="QuickLaunchPinCustomUrlButton"
+                                                            Grid.Column="1"
+                                                            Content="Pin URL"
+                                                            Style="{StaticResource VisorPillChipButtonStyle}"
+                                                            Background="#2C38BDF8"
+                                                            Foreground="{StaticResource VisorAccentBrush}"
+                                                            Padding="12,5"
+                                                            FontSize="11"
+                                                            FontWeight="SemiBold"
+                                                            Click="QuickLaunchPinCustomUrlButton_Click" />
+                                                </Grid>
+
+                                                <TextBlock x:Name="QuickLaunchUrlErrorText"
+                                                           Visibility="Collapsed"
+                                                           Margin="2,5,0,0"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="10"
+                                                           Foreground="#FFF87171"
+                                                           TextWrapping="Wrap" />
+                                            </StackPanel>
                                         </Grid>
                                     </Border>
                                 </Grid>
@@ -1308,6 +1825,120 @@
                                 </Grid>
                             </Border>
 
+                            <!-- TAB 4: EPHEMERAL SCRATCHPAD (NOTES) -->
+                            <Border x:Name="NotesCard"
+                                    Visibility="Collapsed"
+                                    Background="{StaticResource VisorCardBrush}"
+                                    BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="12"
+                                    Padding="11,8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Notes header bar: badge + stats + saved indicator + Copy All / Clear -->
+                                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Border Background="#2238BDF8"
+                                                    CornerRadius="5"
+                                                    Padding="6,1.5"
+                                                    Margin="0,0,7,0">
+                                                <TextBlock Text="NOTES"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="9"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource VisorAccentBrush}" />
+                                            </Border>
+                                            <TextBlock x:Name="NotesStatsText"
+                                                       Text="Empty"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <Border x:Name="NotesSavedBadge"
+                                                    Opacity="0"
+                                                    Background="#2234D399"
+                                                    CornerRadius="5"
+                                                    Padding="5,1"
+                                                    Margin="7,0,0,0"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="NotesSavedBadgeText"
+                                                           Text="Saved ✓"
+                                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                           FontSize="9.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="#FF34D399" />
+                                            </Border>
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button x:Name="NotesCopyAllButton"
+                                                    Content="Copy All"
+                                                    Style="{StaticResource VisorPillChipButtonStyle}"
+                                                    Padding="8,2.5"
+                                                    Margin="0,0,5,0"
+                                                    FontSize="10"
+                                                    ToolTip="Copy all scratchpad notes to clipboard"
+                                                    Click="NotesCopyAllButton_Click" />
+                                            <Button x:Name="NotesClearButton"
+                                                    Content="Clear"
+                                                    Style="{StaticResource VisorPillChipButtonStyle}"
+                                                    Padding="8,2.5"
+                                                    FontSize="10"
+                                                    Foreground="#FFF87171"
+                                                    ToolTip="Clear scratchpad"
+                                                    Click="NotesClearButton_Click" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Dark borderless multiline editor (activates only on click inside) -->
+                                    <Border Grid.Row="1"
+                                            Background="#0DFFFFFF"
+                                            BorderBrush="#1AFFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="8"
+                                            Padding="8,6">
+                                        <Grid>
+                                            <TextBox x:Name="ScratchpadTextBox"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{StaticResource VisorTextPrimaryBrush}"
+                                                     CaretBrush="{StaticResource VisorAccentBrush}"
+                                                     SelectionBrush="#5538BDF8"
+                                                     FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                     FontSize="11.5"
+                                                     AcceptsReturn="True"
+                                                     AcceptsTab="False"
+                                                     TextWrapping="Wrap"
+                                                     VerticalAlignment="Stretch"
+                                                     HorizontalAlignment="Stretch"
+                                                     VerticalContentAlignment="Top"
+                                                     VerticalScrollBarVisibility="Auto"
+                                                     SpellCheck.IsEnabled="False"
+                                                     TextChanged="ScratchpadTextBox_TextChanged"
+                                                     PreviewMouseLeftButtonDown="ScratchpadTextBox_PreviewMouseLeftButtonDown"
+                                                     PreviewKeyDown="ScratchpadTextBox_PreviewKeyDown" />
+                                            <TextBlock x:Name="ScratchpadPlaceholder"
+                                                       Text="Jot down quick notes, phone numbers, or snippets...&#x0a;Tip: Ctrl+Alt+K → note &lt;text&gt; appends a line from anywhere."
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="10.5"
+                                                       Foreground="{StaticResource VisorTextMutedBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="2,1,0,0"
+                                                       IsHitTestVisible="False" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Border>
+
                             <!-- Active drag-over drop target highlight overlay -->
                             <Border x:Name="ShelfDropOverlay"
                                     Visibility="Collapsed"
@@ -1453,6 +2084,84 @@
                                                    Foreground="{StaticResource VisorTextMutedBrush}" />
                                     </StackPanel>
                                 </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- Stage 9C: Dedicated Bluetooth Devices & Battery Panel (accessible exclusively by clicking the Peek battery icon) -->
+                        <Border x:Name="BluetoothBatteryOverlayPanel"
+                                Grid.Row="0"
+                                Grid.RowSpan="3"
+                                Visibility="Collapsed"
+                                Margin="0,2,0,6"
+                                Background="{StaticResource VisorCardBrush}"
+                                BorderBrush="{StaticResource VisorSubtleBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="12"
+                                Padding="12,9">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Background="#2238BDF8"
+                                                CornerRadius="5"
+                                                Padding="6,1.5"
+                                                Margin="0,0,7,0">
+                                            <TextBlock Text="BLUETOOTH BATTERY"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="9"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="{StaticResource VisorAccentBrush}" />
+                                        </Border>
+                                        <TextBlock x:Name="BluetoothBatteryCountText"
+                                                   Text="0 devices"
+                                                   FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                   FontSize="10.5"
+                                                   Foreground="{StaticResource VisorTextMutedBrush}"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+
+                                    <StackPanel HorizontalAlignment="Right"
+                                                Orientation="Horizontal"
+                                                VerticalAlignment="Center">
+                                        <Button x:Name="BluetoothBatteryRefreshButton"
+                                                Content="↻ Refresh"
+                                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                                Padding="8,2.5"
+                                                Margin="0,0,5,0"
+                                                FontSize="10"
+                                                ToolTip="Refresh Bluetooth device battery levels"
+                                                Click="BluetoothBatteryRefreshButton_Click" />
+                                        <Button x:Name="BluetoothBatteryBackButton"
+                                                Content="← Tabs"
+                                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                                Padding="8,2.5"
+                                                FontSize="10"
+                                                ToolTip="Return to visor tabs"
+                                                Click="BluetoothBatteryBackButton_Click" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <ScrollViewer x:Name="BluetoothBatteryScroller"
+                                              Grid.Row="1"
+                                              VerticalScrollBarVisibility="Auto">
+                                    <StackPanel x:Name="BluetoothBatteryListPanel" />
+                                </ScrollViewer>
+
+                                <TextBlock x:Name="BluetoothBatteryEmptyText"
+                                           Grid.Row="1"
+                                           Visibility="Collapsed"
+                                           Text="No connected Bluetooth devices reporting battery levels."
+                                           FontFamily="Segoe UI Variable Text, Segoe UI"
+                                           FontSize="11"
+                                           Foreground="{StaticResource VisorTextMutedBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           TextAlignment="Center"
+                                           TextWrapping="Wrap" />
                             </Grid>
                         </Border>
 

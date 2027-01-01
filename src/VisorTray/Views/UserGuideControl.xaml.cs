@@ -39,6 +39,7 @@ public partial class UserGuideControl : UserControl
             TocFileShelf,
             TocClipboard,
             TocCalendar,
+            TocNotes,
             TocShortcuts,
             TocTroubleshooting,
             TocYourData
@@ -54,6 +55,7 @@ public partial class UserGuideControl : UserControl
             SecFileShelf,
             SecClipboard,
             SecCalendar,
+            SecNotes,
             SecShortcuts,
             SecTroubleshooting,
             SecYourData

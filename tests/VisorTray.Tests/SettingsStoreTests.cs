@@ -1,3 +1,4 @@
+using VisorTray.Core.QuickLaunch;
 using VisorTray.Core.Settings;
 using Xunit;
 
@@ -32,13 +33,20 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(VisorIdleMode.CompactPill, loaded.IdleMode);
         Assert.True(loaded.ExcludeFromScreenCapture);
         Assert.Equal(CalendarProviderMode.ClassicOutlook, loaded.CalendarProvider);
-        Assert.Equal(168, loaded.ClipboardRetentionHours);
+        Assert.Equal(25, loaded.ClipboardMaxItems);
         Assert.Equal(24, loaded.ShelfRetentionHours);
         Assert.True(loaded.EnableMediaPrivacyIndicators);
         Assert.True(loaded.EnableDownloadsWatcher);
         Assert.True(loaded.EnableOmnisearch);
         Assert.Equal("Ctrl+Alt+K", loaded.OmnisearchHotkey);
         Assert.Equal(OmnisearchWebEngine.Google, loaded.SearchEngine);
+        Assert.True(loaded.EnableQuickLaunch);
+        Assert.True(loaded.EnableScratchpad);
+        Assert.True(loaded.EnableBluetoothBattery);
+        Assert.True(loaded.EnableLowBatteryPeek);
+        Assert.True(loaded.EnableNotificationPing);
+        Assert.False(loaded.EnableNotificationPeek);
+        Assert.Empty(loaded.PinnedQuickLaunchItems);
     }
 
     [Fact]
@@ -55,7 +63,7 @@ public sealed class SettingsStoreTests : IDisposable
             IdleMode = VisorIdleMode.AutoHideEdgeStrip,
             ReduceMotion = true,
             PrivacyMode = true,
-            ClipboardRetentionHours = 6,
+            ClipboardMaxItems = 10,
             ShelfRetentionHours = 720,
             CalendarProvider = CalendarProviderMode.IcsFallback,
             IcsSourcePathOrUrl = @"C:\Calendars\work.ics",
@@ -64,7 +72,32 @@ public sealed class SettingsStoreTests : IDisposable
             EnableDownloadsWatcher = false,
             EnableOmnisearch = false,
             OmnisearchHotkey = "Alt+Space",
-            SearchEngine = OmnisearchWebEngine.DuckDuckGo
+            SearchEngine = OmnisearchWebEngine.DuckDuckGo,
+            EnableQuickLaunch = false,
+            EnableScratchpad = false,
+            EnableBluetoothBattery = false,
+            EnableLowBatteryPeek = false,
+            EnableNotificationPing = false,
+            EnableNotificationPeek = true,
+            PinnedQuickLaunchItems =
+            [
+                new QuickLaunchItem
+                {
+                    Id = "app1",
+                    Title = "Visual Studio Code",
+                    Target = @"C:\Users\Test\AppData\Local\Programs\Microsoft VS Code\Code.exe",
+                    Kind = QuickLaunchItemKind.App,
+                    IconPath = @"C:\Users\Test\AppData\Local\Programs\Microsoft VS Code\Code.exe"
+                },
+                new QuickLaunchItem
+                {
+                    Id = "bm1",
+                    Title = "GitHub",
+                    Target = "https://github.com",
+                    Kind = QuickLaunchItemKind.Bookmark,
+                    SourceBrowser = "Chrome"
+                }
+            ]
         };
 
         store.Save(original);
@@ -76,7 +109,7 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(VisorIdleMode.AutoHideEdgeStrip, reloaded.IdleMode);
         Assert.True(reloaded.ReduceMotion);
         Assert.True(reloaded.PrivacyMode);
-        Assert.Equal(6, reloaded.ClipboardRetentionHours);
+        Assert.Equal(10, reloaded.ClipboardMaxItems);
         Assert.Equal(720, reloaded.ShelfRetentionHours);
         Assert.Equal(CalendarProviderMode.IcsFallback, reloaded.CalendarProvider);
         Assert.Equal(@"C:\Calendars\work.ics", reloaded.IcsSourcePathOrUrl);
@@ -86,6 +119,17 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(reloaded.EnableOmnisearch);
         Assert.Equal("Alt+Space", reloaded.OmnisearchHotkey);
         Assert.Equal(OmnisearchWebEngine.DuckDuckGo, reloaded.SearchEngine);
+        Assert.False(reloaded.EnableQuickLaunch);
+        Assert.False(reloaded.EnableScratchpad);
+        Assert.False(reloaded.EnableBluetoothBattery);
+        Assert.False(reloaded.EnableLowBatteryPeek);
+        Assert.False(reloaded.EnableNotificationPing);
+        Assert.True(reloaded.EnableNotificationPeek);
+        Assert.Equal(2, reloaded.PinnedQuickLaunchItems.Count);
+        Assert.Equal("Visual Studio Code", reloaded.PinnedQuickLaunchItems[0].Title);
+        Assert.Equal(QuickLaunchItemKind.App, reloaded.PinnedQuickLaunchItems[0].Kind);
+        Assert.Equal("https://github.com/", reloaded.PinnedQuickLaunchItems[1].Target);
+        Assert.Equal("Chrome", reloaded.PinnedQuickLaunchItems[1].SourceBrowser);
     }
 
     [Fact]
@@ -98,7 +142,27 @@ public sealed class SettingsStoreTests : IDisposable
         VisorSettings loaded = store.Load();
 
         Assert.Equal(VisorStyle.FlushTopEdge, loaded.Style);
-        Assert.Equal(168, loaded.ClipboardRetentionHours);
+        Assert.Equal(25, loaded.ClipboardMaxItems);
+    }
+
+    [Fact]
+    public void Load_MigratesLegacyClipboardRetentionHoursJson_ToDefaultMaxItems()
+    {
+        string path = Path.Combine(_tempDir, "legacy.json");
+        File.WriteAllText(path, """
+            {
+              "style": "FloatingCapsule",
+              "clipboardRetentionHours": 168,
+              "shelfRetentionHours": 24
+            }
+            """);
+
+        var store = new SettingsStore(path);
+        VisorSettings loaded = store.Load();
+
+        Assert.Equal(VisorStyle.FloatingCapsule, loaded.Style);
+        Assert.Equal(25, loaded.ClipboardMaxItems);
+        Assert.Equal(24, loaded.ShelfRetentionHours);
     }
 
     [Fact]
@@ -109,19 +173,52 @@ public sealed class SettingsStoreTests : IDisposable
 
         store.Save(new VisorSettings
         {
-            ClipboardRetentionHours = 999,
+            ClipboardMaxItems = 999,
             ShelfRetentionHours = 999,
             PreMeetingAlertMinutes = -5,
             AccentHex = "",
-            OmnisearchHotkey = "  "
+            OmnisearchHotkey = "  ",
+            PinnedQuickLaunchItems =
+            [
+                new QuickLaunchItem { Title = "One", Target = "https://one.example.com", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "Duplicate", Target = "https://one.example.com/", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "Bad", Target = "javascript:alert(1)", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "Two", Target = "https://two.example.com", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "Three", Target = "https://three.example.com", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "Four", Target = "https://four.example.com", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "Five", Target = "https://five.example.com", Kind = QuickLaunchItemKind.Bookmark },
+                new QuickLaunchItem { Title = "SixOverLimit", Target = "https://six.example.com", Kind = QuickLaunchItemKind.Bookmark }
+            ]
         });
 
         VisorSettings reloaded = store.Load();
 
-        Assert.Equal(168, reloaded.ClipboardRetentionHours);
+        Assert.Equal(25, reloaded.ClipboardMaxItems);
         Assert.Equal(24, reloaded.ShelfRetentionHours);
         Assert.Equal(5, reloaded.PreMeetingAlertMinutes);
         Assert.Equal("#38BDF8", reloaded.AccentHex);
         Assert.Equal("Ctrl+Alt+K", reloaded.OmnisearchHotkey);
+        Assert.Equal(QuickLaunchManager.MaxPins, reloaded.PinnedQuickLaunchItems.Count);
+        Assert.DoesNotContain(reloaded.PinnedQuickLaunchItems, i => i.Title == "SixOverLimit");
+        Assert.DoesNotContain(reloaded.PinnedQuickLaunchItems, i => i.Title == "Bad");
+    }
+
+    [Fact]
+    public void Clone_DeepCopiesPinnedQuickLaunchItems()
+    {
+        var original = new VisorSettings
+        {
+            PinnedQuickLaunchItems =
+            [
+                new QuickLaunchItem { Id = "p1", Title = "GitHub", Target = "https://github.com/", Kind = QuickLaunchItemKind.Bookmark }
+            ]
+        };
+
+        VisorSettings clone = original.Clone();
+        clone.PinnedQuickLaunchItems[0].Title = "Mutated";
+        clone.PinnedQuickLaunchItems.Add(new QuickLaunchItem { Id = "p2", Title = "Docs", Target = "https://docs.example.com/", Kind = QuickLaunchItemKind.Bookmark });
+
+        Assert.Single(original.PinnedQuickLaunchItems);
+        Assert.Equal("GitHub", original.PinnedQuickLaunchItems[0].Title);
     }
 }

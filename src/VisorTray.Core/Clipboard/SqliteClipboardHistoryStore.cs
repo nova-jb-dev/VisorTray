@@ -311,49 +311,65 @@ public sealed class SqliteClipboardHistoryStore : IClipboardHistoryStore
         }
     }
 
-    public async Task<int> PruneExpiredAsync(TimeSpan maxAge, CancellationToken cancellationToken = default)
+    public async Task<int> PruneExcessUnpinnedAsync(int maxUnpinnedItems, CancellationToken cancellationToken = default)
     {
-        if (maxAge <= TimeSpan.Zero)
+        if (maxUnpinnedItems <= 0)
         {
             return 0;
         }
-
-        string cutoffIso = (DateTimeOffset.UtcNow - maxAge).ToString("O");
 
         await _gate.WaitAsync(cancellationToken);
         try
         {
             await using var conn = await OpenConnectionAsync(cancellationToken);
-            var expiredPayloads = new List<string>();
+            var excessPayloads = new List<string>();
+            int excessCount = 0;
 
             await using (var selectCmd = conn.CreateCommand())
             {
                 selectCmd.CommandText = """
                     SELECT payload_path
                     FROM clipboard_entries
-                    WHERE is_pinned = 0 AND captured_utc < $cutoff AND payload_path IS NOT NULL;
+                    WHERE is_pinned = 0
+                    ORDER BY captured_utc DESC, rowid DESC
+                    LIMIT -1 OFFSET $keep;
                     """;
-                selectCmd.Parameters.AddWithValue("$cutoff", cutoffIso);
+                selectCmd.Parameters.AddWithValue("$keep", maxUnpinnedItems);
 
                 await using var reader = await selectCmd.ExecuteReaderAsync(cancellationToken);
                 while (await reader.ReadAsync(cancellationToken))
                 {
+                    excessCount++;
                     if (!reader.IsDBNull(0))
                     {
-                        expiredPayloads.Add(reader.GetString(0));
+                        excessPayloads.Add(reader.GetString(0));
                     }
                 }
+            }
+
+            if (excessCount == 0)
+            {
+                return 0;
             }
 
             int deleted;
             await using (var delCmd = conn.CreateCommand())
             {
-                delCmd.CommandText = "DELETE FROM clipboard_entries WHERE is_pinned = 0 AND captured_utc < $cutoff;";
-                delCmd.Parameters.AddWithValue("$cutoff", cutoffIso);
+                delCmd.CommandText = """
+                    DELETE FROM clipboard_entries
+                    WHERE id IN (
+                        SELECT id
+                        FROM clipboard_entries
+                        WHERE is_pinned = 0
+                        ORDER BY captured_utc DESC, rowid DESC
+                        LIMIT -1 OFFSET $keep
+                    );
+                    """;
+                delCmd.Parameters.AddWithValue("$keep", maxUnpinnedItems);
                 deleted = await delCmd.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            foreach (string payload in expiredPayloads)
+            foreach (string payload in excessPayloads)
             {
                 await DeleteIfUnreferencedAsync(conn, payload, cancellationToken);
             }

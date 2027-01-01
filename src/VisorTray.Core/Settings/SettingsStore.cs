@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using VisorTray.Core.QuickLaunch;
 
 namespace VisorTray.Core.Settings;
 
@@ -92,9 +93,9 @@ public sealed class SettingsStore
 
     private static VisorSettings Normalize(VisorSettings s)
     {
-        if (s.ClipboardRetentionHours is not (0 or 6 or 24 or 168 or 720))
+        if (s.ClipboardMaxItems is not (5 or 10 or 25))
         {
-            s.ClipboardRetentionHours = 168;
+            s.ClipboardMaxItems = 25;
         }
 
         if (s.ShelfRetentionHours is not (0 or 6 or 24 or 168 or 720))
@@ -126,6 +127,8 @@ public sealed class SettingsStore
         {
             s.OmnisearchHotkey = "Ctrl+Alt+K";
         }
+
+        s.PinnedQuickLaunchItems = QuickLaunchManager.NormalizePins(s.PinnedQuickLaunchItems);
 
         return s;
     }

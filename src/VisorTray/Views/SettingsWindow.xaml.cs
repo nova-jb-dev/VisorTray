@@ -101,7 +101,7 @@ public partial class SettingsWindow : Window
         if (showUserGuide)
         {
             CancelCapture();
-            SettingsScrollViewer.Visibility = Visibility.Collapsed;
+            SettingsViewRoot.Visibility = Visibility.Collapsed;
             UserGuideView.Visibility = Visibility.Visible;
             WindowHeaderTitle.Text = "VisorTray User Guide";
             WindowHeaderSubtitle.Text = "Quick reference · How everything works";
@@ -119,7 +119,7 @@ public partial class SettingsWindow : Window
         else
         {
             UserGuideView.Visibility = Visibility.Collapsed;
-            SettingsScrollViewer.Visibility = Visibility.Visible;
+            SettingsViewRoot.Visibility = Visibility.Visible;
             WindowHeaderTitle.Text = "VisorTray Settings";
             WindowHeaderSubtitle.Text = "Instant-save · Local configuration";
 
@@ -183,19 +183,26 @@ public partial class SettingsWindow : Window
             PrivacyModeCheck.IsChecked = s.PrivacyMode;
 
             EnableNowPlayingCheck.IsChecked = s.EnableNowPlaying;
+            EnableQuickLaunchCheck.IsChecked = s.EnableQuickLaunch;
             EnableVolumeHudCheck.IsChecked = s.EnableVolumeHud;
             EnableChargingPeekCheck.IsChecked = s.EnableChargingPeek;
             EnableDeviceConnectedPeekCheck.IsChecked = s.EnableDeviceConnectedPeek;
+            EnableBluetoothBatteryCheck.IsChecked = s.EnableBluetoothBattery;
+            EnableLowBatteryPeekCheck.IsChecked = s.EnableLowBatteryPeek;
             EnableMediaPrivacyIndicatorsCheck.IsChecked = s.EnableMediaPrivacyIndicators;
+            EnableNotificationPingCheck.IsChecked = s.EnableNotificationPing;
+            EnableNotificationPeekCheck.IsChecked = s.EnableNotificationPeek;
+            UpdateNotificationPeekRowState();
             EnableFileShelfCheck.IsChecked = s.EnableFileShelf;
             EnableDownloadsWatcherCheck.IsChecked = s.EnableDownloadsWatcher;
             SelectComboByTag(ShelfRetentionCombo, s.ShelfRetentionHours.ToString());
 
             EnableClipboardCheck.IsChecked = s.EnableClipboardHistory;
-            SelectComboByTag(ClipboardRetentionCombo, s.ClipboardRetentionHours.ToString());
+            SelectComboByTag(ClipboardRetentionCombo, s.ClipboardMaxItems.ToString());
 
             EnableOmnisearchCheck.IsChecked = s.EnableOmnisearch;
             SelectComboByTag(SearchEngineCombo, s.SearchEngine.ToString());
+            EnableScratchpadCheck.IsChecked = s.EnableScratchpad;
 
             EnableCalendarCheck.IsChecked = s.EnableCalendar;
             SelectComboByTag(CalendarProviderCombo, s.CalendarProvider.ToString());
@@ -398,10 +405,16 @@ public partial class SettingsWindow : Window
             s.PrivacyMode = PrivacyModeCheck.IsChecked == true;
 
             s.EnableNowPlaying = EnableNowPlayingCheck.IsChecked == true;
+            s.EnableQuickLaunch = EnableQuickLaunchCheck.IsChecked == true;
             s.EnableVolumeHud = EnableVolumeHudCheck.IsChecked == true;
             s.EnableChargingPeek = EnableChargingPeekCheck.IsChecked == true;
             s.EnableDeviceConnectedPeek = EnableDeviceConnectedPeekCheck.IsChecked == true;
+            s.EnableBluetoothBattery = EnableBluetoothBatteryCheck.IsChecked == true;
+            s.EnableLowBatteryPeek = EnableLowBatteryPeekCheck.IsChecked == true;
             s.EnableMediaPrivacyIndicators = EnableMediaPrivacyIndicatorsCheck.IsChecked == true;
+            s.EnableNotificationPing = EnableNotificationPingCheck.IsChecked == true;
+            s.EnableNotificationPeek = EnableNotificationPeekCheck.IsChecked == true;
+            UpdateNotificationPeekRowState();
             s.EnableFileShelf = EnableFileShelfCheck.IsChecked == true;
             s.EnableDownloadsWatcher = EnableDownloadsWatcherCheck.IsChecked == true;
             if (int.TryParse(GetSelectedTag(ShelfRetentionCombo), out int shelfHours))
@@ -410,9 +423,9 @@ public partial class SettingsWindow : Window
             }
 
             s.EnableClipboardHistory = EnableClipboardCheck.IsChecked == true;
-            if (int.TryParse(GetSelectedTag(ClipboardRetentionCombo), out int clipHours))
+            if (int.TryParse(GetSelectedTag(ClipboardRetentionCombo), out int clipMaxItems))
             {
-                s.ClipboardRetentionHours = clipHours;
+                s.ClipboardMaxItems = clipMaxItems;
             }
 
             s.EnableOmnisearch = EnableOmnisearchCheck.IsChecked == true;
@@ -420,6 +433,7 @@ public partial class SettingsWindow : Window
             {
                 s.SearchEngine = searchEngine;
             }
+            s.EnableScratchpad = EnableScratchpadCheck.IsChecked == true;
 
             s.EnableCalendar = EnableCalendarCheck.IsChecked == true;
             if (Enum.TryParse<CalendarProviderMode>(GetSelectedTag(CalendarProviderCombo), out var calMode))
@@ -529,8 +543,23 @@ public partial class SettingsWindow : Window
     {
         if (_captureTarget == CaptureTarget.None)
         {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && SettingsViewRoot.Visibility == Visibility.Visible)
+            {
+                SettingsSearchBox.Focus();
+                SettingsSearchBox.SelectAll();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Escape)
             {
+                if (SettingsViewRoot.Visibility == Visibility.Visible && !string.IsNullOrEmpty(SettingsSearchBox.Text))
+                {
+                    SettingsSearchBox.Clear();
+                    e.Handled = true;
+                    return;
+                }
+
                 Close();
                 e.Handled = true;
             }
@@ -717,6 +746,141 @@ public partial class SettingsWindow : Window
         SavedBadge.Opacity = 1;
         _savedFadeTimer.Stop();
         _savedFadeTimer.Start();
+    }
+
+    private void UpdateNotificationPeekRowState()
+    {
+        bool pingEnabled = EnableNotificationPingCheck.IsChecked == true;
+        NotificationPeekSettingRow.IsEnabled = pingEnabled;
+        NotificationPeekSettingRow.Opacity = pingEnabled ? 1.0 : 0.45;
+    }
+
+    // -------------------------------------------------------------------------
+    // Live Settings Search Filter
+    // -------------------------------------------------------------------------
+
+    private void SettingsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        ApplySettingsSearchFilter(SettingsSearchBox.Text);
+    }
+
+    private void SettingsSearchBox_FocusChanged(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        string borderHex = SettingsSearchBox.IsKeyboardFocused ? "#FF38BDF8" : "#28FFFFFF";
+        SettingsSearchBorder.BorderBrush = new SolidColorBrush((Color)MediaColorConverter.ConvertFromString(borderHex));
+    }
+
+    private void ClearSettingsSearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        SettingsSearchBox.Clear();
+        SettingsSearchBox.Focus();
+    }
+
+    private void ApplySettingsSearchFilter(string? rawQuery)
+    {
+        string query = (rawQuery ?? string.Empty).Trim();
+        bool hasQuery = query.Length > 0;
+
+        SettingsSearchPlaceholder.Visibility = hasQuery ? Visibility.Collapsed : Visibility.Visible;
+        ClearSettingsSearchButton.Visibility = hasQuery ? Visibility.Visible : Visibility.Collapsed;
+
+        string[] tokens = hasQuery
+            ? query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : Array.Empty<string>();
+
+        int visibleSections = 0;
+
+        foreach (UIElement child in SettingsSectionsHost.Children)
+        {
+            if (child is not StackPanel section || section == SettingsNoResultsPanel)
+            {
+                continue;
+            }
+
+            string sectionKeywords = section.Tag as string ?? string.Empty;
+            string sectionHeader = section.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? string.Empty;
+            Border? cardBorder = section.Children.OfType<Border>().FirstOrDefault();
+            StackPanel? cardRows = cardBorder?.Child as StackPanel;
+
+            if (cardRows is null)
+            {
+                continue;
+            }
+
+            int visibleRows = 0;
+            foreach (UIElement rowObj in cardRows.Children)
+            {
+                if (rowObj is not FrameworkElement row || row.Tag is not string tag || !tag.StartsWith("row:", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (!hasQuery)
+                {
+                    row.Visibility = Visibility.Visible;
+                    visibleRows++;
+                    continue;
+                }
+
+                string searchable = $"{sectionHeader} {sectionKeywords} {tag} {CollectTextBlocks(row)}";
+                bool allMatch = true;
+                foreach (string token in tokens)
+                {
+                    if (!searchable.Contains(token, StringComparison.OrdinalIgnoreCase))
+                    {
+                        allMatch = false;
+                        break;
+                    }
+                }
+
+                row.Visibility = allMatch ? Visibility.Visible : Visibility.Collapsed;
+                if (allMatch)
+                {
+                    visibleRows++;
+                }
+            }
+
+            section.Visibility = visibleRows > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (visibleRows > 0)
+            {
+                visibleSections++;
+            }
+        }
+
+        if (hasQuery && visibleSections == 0)
+        {
+            SettingsNoResultsText.Text = $"No settings match \"{query}\".";
+            SettingsNoResultsPanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SettingsNoResultsPanel.Visibility = Visibility.Collapsed;
+        }
+
+        SettingsScrollViewer.ScrollToTop();
+    }
+
+    private static string CollectTextBlocks(DependencyObject root)
+    {
+        var sb = new System.Text.StringBuilder();
+        CollectTextBlocksRecursive(root, sb);
+        return sb.ToString();
+    }
+
+    private static void CollectTextBlocksRecursive(DependencyObject node, System.Text.StringBuilder sb)
+    {
+        if (node is TextBlock tb && !string.IsNullOrWhiteSpace(tb.Text))
+        {
+            sb.Append(' ').Append(tb.Text);
+        }
+
+        foreach (object child in LogicalTreeHelper.GetChildren(node))
+        {
+            if (child is DependencyObject depChild)
+            {
+                CollectTextBlocksRecursive(depChild, sb);
+            }
+        }
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)

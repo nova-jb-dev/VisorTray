@@ -9,8 +9,8 @@
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>VisorTray</AssemblyName>
     <RootNamespace>VisorTray</RootNamespace>
-    <Version>0.2.0</Version>
-    <InformationalVersion>0.2.0</InformationalVersion>
+    <Version>0.2.1</Version>
+    <InformationalVersion>0.2.1</InformationalVersion>
     <Authors>Brackley Dev</Authors>
     <Company>Brackley Dev</Company>
     <Copyright>Copyright (c) 2026 Brackley Dev</Copyright>

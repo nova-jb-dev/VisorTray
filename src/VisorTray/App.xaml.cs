@@ -60,15 +60,11 @@ public partial class App : Application
         };
 
         _updateService = new UpdateCheckService();
-        _updateService.UpdateStatusChanged += (_, update) => Dispatcher.BeginInvoke(() =>
-        {
-            UpdateTrayTooltip(update);
-            _visorWindow?.SetUpdateAvailable(update);
-            _trayFlyout?.RefreshUpdateBanner();
-        });
+        _updateService.StatusChanged += (_, snap) => Dispatcher.BeginInvoke(() => ApplyUpdateStatusToUi(snap));
         _updateService.Configure(_settings.CheckForUpdates);
 
         SetupTrayIcon();
+        ApplyUpdateStatusToUi(_updateService.Snapshot);
         _visorWindow.Show();
 
         if (isFirstRun && !launchedAtStartup)
@@ -113,7 +109,7 @@ public partial class App : Application
             getSettings: () => _settings,
             isVisorHidden: () => _visorWindow?.IsManuallyHidden ?? false,
             getLiveStatus: () => _visorWindow?.GetLiveStatusSummary() ?? $"{AppVersionInfo.DisplayTag} · Ready",
-            getAvailableUpdate: () => _updateService?.AvailableUpdate,
+            getUpdateStatus: () => _updateService?.Snapshot ?? CreateFallbackUpdateSnapshot(),
             mutateSettings: UpdateSettings,
             onToggleExpand: () => _visorWindow?.TogglePinnedExpanded(),
             onOpenClipboard: () => _visorWindow?.OpenClipboardTab(),
@@ -122,7 +118,11 @@ public partial class App : Application
             onOpenSettings: () => OpenSettingsWindow(openUserGuide: false),
             onOpenUserGuide: () => OpenSettingsWindow(openUserGuide: true),
             onOpenDataFolder: OpenSettingsFolder,
-            onDownloadUpdate: OpenUpdateDownload,
+            onDownloadUpdate: StartUpdateDownload,
+            onUpdateAndRestart: TriggerUpdateAndRestart,
+            onOpenReleaseNotes: OpenAvailableReleaseNotes,
+            onDeferUpdate: DeferUpdate,
+            onResumeUpdate: ResumeUpdate,
             onExit: ShutdownApp);
 
         _trayIcon = new System.Windows.Forms.NotifyIcon
@@ -161,7 +161,6 @@ public partial class App : Application
         }
 
         _trayFlyout.ShowNearTray();
-        _ = _updateService?.CheckIfStaleAsync();
     }
 
     private void OpenSettingsWindow(bool openUserGuide = false)
@@ -194,6 +193,12 @@ public partial class App : Application
                 }
             },
             onOpenDataFolder: OpenSettingsFolder,
+            getUpdateStatus: () => _updateService?.Snapshot ?? CreateFallbackUpdateSnapshot(),
+            onCheckUpdatesNow: () => _ = _updateService?.CheckNowManualAsync(),
+            onDownloadUpdate: StartUpdateDownload,
+            onUpdateAndRestart: TriggerUpdateAndRestart,
+            onOpenReleaseNotes: OpenAvailableReleaseNotes,
+            onDeferUpdate: DeferUpdate,
             startInUserGuide: openUserGuide);
 
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
@@ -209,33 +214,98 @@ public partial class App : Application
         _updateService?.Configure(_settings.CheckForUpdates);
     }
 
-    private void UpdateTrayTooltip(UpdateAvailability? update)
+    private UpdateStatusSnapshot CreateFallbackUpdateSnapshot() => new(
+        CurrentVersion: AppVersionInfo.SemVer,
+        IsInstalledCopy: UpdateInstallService.IsInstalledCopy(),
+        Phase: UpdateWorkflowPhase.Idle,
+        AvailableUpdate: null,
+        IsDeferred: false,
+        DownloadProgressPercent: 0,
+        LastCheckedUtc: null,
+        LastOutcome: UpdateCheckOutcomeKind.NeverChecked,
+        LastCheckSummary: "Not checked yet.",
+        ErrorMessage: null,
+        StagedInstallerPath: null);
+
+    private void ApplyUpdateStatusToUi(UpdateStatusSnapshot snap)
+    {
+        UpdateTrayTooltip(snap);
+        _visorWindow?.SetUpdateStatus(snap);
+        _trayFlyout?.RefreshUpdateBanner();
+        _settingsWindow?.RefreshUpdateUi(snap);
+    }
+
+    private void UpdateTrayTooltip(UpdateStatusSnapshot snap)
     {
         if (_trayIcon is null)
         {
             return;
         }
 
-        string text = update is not null
-            ? $"VisorTray · Update {update.LatestTag} available"
-            : $"VisorTray {AppVersionInfo.DisplayTag}";
+        string text = snap.AvailableUpdate is not null && snap.Phase == UpdateWorkflowPhase.ReadyToInstall
+            ? $"VisorTray · {snap.AvailableUpdate.LatestTag} ready to install"
+            : snap.AvailableUpdate is not null
+                ? $"VisorTray · Update {snap.AvailableUpdate.LatestTag} available"
+                : $"VisorTray {AppVersionInfo.DisplayTag}";
         _trayIcon.Text = text.Length <= 63 ? text : text[..63];
     }
 
-    private static void OpenUpdateDownload(UpdateAvailability update)
+    private void StartUpdateDownload()
     {
-        try
+        if (_updateService is null)
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = update.SetupDownloadUrl.AbsoluteUri,
-                UseShellExecute = true
-            });
+            return;
         }
-        catch (Exception ex)
+
+        _ = _updateService.DownloadUpdateAsync();
+    }
+
+    private void TriggerUpdateAndRestart()
+    {
+        if (_updateService is null)
         {
-            CrashLogger.Log("Updates.OpenDownload", ex);
+            return;
         }
+
+        var (started, _) = _updateService.TryBeginUpdateAndRestart(EvaluateUpdateReadiness);
+        if (started)
+        {
+            _visorWindow?.SetUpdateLock(true);
+            ShutdownApp();
+        }
+    }
+
+    private UpdateBlockerInfo EvaluateUpdateReadiness()
+    {
+        bool hasTimers = _visorWindow?.HasActiveTimers ?? false;
+        string? timerSummary = _visorWindow?.GetActiveTimerSummary();
+        bool shelfBusy = _visorWindow?.IsFileShelfBusy ?? false;
+        bool settingsEditing = _settingsWindow?.IsEditingOrCapturing ?? false;
+
+        return UpdateReadinessGuard.Evaluate(
+            hasActiveTimers: hasTimers,
+            activeTimerSummary: timerSummary,
+            isFileShelfBusy: shelfBusy,
+            isSettingsEditing: settingsEditing);
+    }
+
+    private void OpenAvailableReleaseNotes()
+    {
+        UpdateAvailability? update = _updateService?.AvailableUpdate;
+        if (update is not null)
+        {
+            UpdateInstallService.OpenReleasePage(update);
+        }
+    }
+
+    private void DeferUpdate()
+    {
+        _updateService?.DeferCurrentUpdate();
+    }
+
+    private void ResumeUpdate()
+    {
+        _updateService?.ResumeDeferredUpdate();
     }
 
     private void OpenSettingsFolder()

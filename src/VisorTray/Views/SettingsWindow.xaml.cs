@@ -5,6 +5,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using VisorTray.Core.Input;
 using VisorTray.Core.Settings;
+using VisorTray.Core.Updates;
 using VisorTray.Services;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
@@ -28,11 +29,21 @@ public partial class SettingsWindow : Window
     private readonly Func<string, string, string, (bool ToggleOk, bool ClipboardOk, bool OmnisearchOk)> _validateHotkeys;
     private readonly Action<bool> _setHotkeysSuspended;
     private readonly Action _onOpenDataFolder;
+    private readonly Func<UpdateStatusSnapshot> _getUpdateStatus;
+    private readonly Action _onCheckUpdatesNow;
+    private readonly Action _onDownloadUpdate;
+    private readonly Action _onUpdateAndRestart;
+    private readonly Action _onOpenReleaseNotes;
+    private readonly Action _onDeferUpdate;
     private readonly DispatcherTimer _savedFadeTimer;
 
     private bool _isLoading;
     private CaptureTarget _captureTarget = CaptureTarget.None;
     private bool _hotkeysSuspended;
+
+    public bool IsEditingOrCapturing =>
+        _captureTarget != CaptureTarget.None ||
+        (IsVisible && IcsPathTextBox.IsKeyboardFocusWithin);
 
     public SettingsWindow(
         Func<VisorSettings> getSettings,
@@ -40,6 +51,12 @@ public partial class SettingsWindow : Window
         Func<string, string, string, (bool ToggleOk, bool ClipboardOk, bool OmnisearchOk)> validateHotkeys,
         Action<bool> setHotkeysSuspended,
         Action onOpenDataFolder,
+        Func<UpdateStatusSnapshot> getUpdateStatus,
+        Action onCheckUpdatesNow,
+        Action onDownloadUpdate,
+        Action onUpdateAndRestart,
+        Action onOpenReleaseNotes,
+        Action onDeferUpdate,
         bool startInUserGuide = false)
     {
         _getSettings = getSettings;
@@ -47,9 +64,16 @@ public partial class SettingsWindow : Window
         _validateHotkeys = validateHotkeys;
         _setHotkeysSuspended = setHotkeysSuspended;
         _onOpenDataFolder = onOpenDataFolder;
+        _getUpdateStatus = getUpdateStatus;
+        _onCheckUpdatesNow = onCheckUpdatesNow;
+        _onDownloadUpdate = onDownloadUpdate;
+        _onUpdateAndRestart = onUpdateAndRestart;
+        _onOpenReleaseNotes = onOpenReleaseNotes;
+        _onDeferUpdate = onDeferUpdate;
 
         InitializeComponent();
         FooterVersionText.Text = $"VisorTray {AppVersionInfo.DisplayTag} · Brackley Dev";
+        SettingsVersionText.Text = $"VisorTray {AppVersionInfo.DisplayTag}";
         Deactivated += (_, _) => CancelCapture();
         Closed += (_, _) => CancelCapture();
 
@@ -64,6 +88,7 @@ public partial class SettingsWindow : Window
         };
 
         LoadFromSettings();
+        RefreshUpdateUi(_getUpdateStatus());
         ShowSection(startInUserGuide);
     }
 
@@ -231,6 +256,124 @@ public partial class SettingsWindow : Window
             PersistFromUi();
         }
     }
+
+    public void RefreshUpdateUi(UpdateStatusSnapshot snap)
+    {
+        SettingsVersionText.Text = $"VisorTray v{snap.CurrentVersion}";
+        SettingsInstallModeText.Text = snap.IsInstalledCopy ? "Installed" : "Portable";
+
+        bool isChecking = snap.Phase == UpdateWorkflowPhase.Checking;
+        bool isBusyInstalling = snap.Phase is UpdateWorkflowPhase.Downloading or UpdateWorkflowPhase.LaunchingInstaller;
+        CheckUpdatesNowButton.Content = isChecking ? "Checking…" : "Check now";
+        CheckUpdatesNowButton.IsEnabled = !isChecking && !isBusyInstalling;
+
+        string timePart = snap.LastCheckedUtc is DateTimeOffset ts
+            ? $" · Checked {ts.ToLocalTime():MMM d, HH:mm}"
+            : string.Empty;
+        SettingsLastCheckText.Text = $"{snap.LastCheckSummary}{timePart}";
+
+        if (snap.AvailableUpdate is null)
+        {
+            SettingsUpdateActionPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        string ver = snap.AvailableUpdate.LatestVersion.ToString();
+        SettingsUpdateActionPanel.Visibility = Visibility.Visible;
+
+        if (!snap.IsInstalledCopy)
+        {
+            SettingsUpdateHeadlineText.Text = $"Version {ver} available";
+            SettingsUpdateDetailText.Text = snap.IsDeferred
+                ? "Put off for now · Portable copies download manually from the release page."
+                : "Signed update verified · Portable copies open the release page to download.";
+            SettingsUpdateProgressTrack.Visibility = Visibility.Collapsed;
+            SettingsUpdatePrimaryButton.Content = "Go to download page";
+            SettingsUpdatePrimaryButton.IsEnabled = true;
+            SettingsUpdateLaterButton.Visibility = snap.IsDeferred ? Visibility.Collapsed : Visibility.Visible;
+        }
+        else if (snap.Phase == UpdateWorkflowPhase.Downloading)
+        {
+            SettingsUpdateHeadlineText.Text = $"Downloading version {ver} ({snap.DownloadProgressPercent}%)…";
+            SettingsUpdateDetailText.Text = "Downloading and checking SHA-256 in the background. You can keep working.";
+            SettingsUpdateProgressTrack.Visibility = Visibility.Visible;
+            SettingsUpdateProgressFill.Width = Math.Max(6.0, Math.Round(480.0 * Math.Clamp(snap.DownloadProgressPercent, 0, 100) / 100.0, 1));
+            SettingsUpdatePrimaryButton.Content = $"Downloading {snap.DownloadProgressPercent}%";
+            SettingsUpdatePrimaryButton.IsEnabled = false;
+            SettingsUpdateLaterButton.Visibility = Visibility.Collapsed;
+        }
+        else if (snap.Phase == UpdateWorkflowPhase.ReadyToInstall)
+        {
+            SettingsUpdateHeadlineText.Text = $"Version {ver} is ready. VisorTray will close, update and open again";
+            SettingsUpdateDetailText.Text = "Signature and SHA-256 verified. Click below when you're ready to restart and install.";
+            SettingsUpdateProgressTrack.Visibility = Visibility.Collapsed;
+            SettingsUpdatePrimaryButton.Content = "Update and restart";
+            SettingsUpdatePrimaryButton.IsEnabled = true;
+            SettingsUpdateLaterButton.Visibility = Visibility.Visible;
+        }
+        else if (snap.Phase == UpdateWorkflowPhase.LaunchingInstaller)
+        {
+            SettingsUpdateHeadlineText.Text = $"Updating to version {ver}…";
+            SettingsUpdateDetailText.Text = "Closing VisorTray to apply the verified update…";
+            SettingsUpdateProgressTrack.Visibility = Visibility.Collapsed;
+            SettingsUpdatePrimaryButton.Content = "Updating…";
+            SettingsUpdatePrimaryButton.IsEnabled = false;
+            SettingsUpdateLaterButton.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            SettingsUpdateHeadlineText.Text = $"Version {ver} available";
+            SettingsUpdateDetailText.Text = snap.IsDeferred
+                ? "Put off for now — you can download it here whenever you're ready."
+                : "Signed update verified. Nothing is downloaded until you click Download update.";
+            SettingsUpdateProgressTrack.Visibility = Visibility.Collapsed;
+            SettingsUpdatePrimaryButton.Content = "Download update";
+            SettingsUpdatePrimaryButton.IsEnabled = true;
+            SettingsUpdateLaterButton.Visibility = snap.IsDeferred ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        if (!string.IsNullOrWhiteSpace(snap.ErrorMessage))
+        {
+            SettingsUpdateErrorText.Text = snap.ErrorMessage;
+            SettingsUpdateErrorText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            SettingsUpdateErrorText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void CheckUpdatesNowButton_Click(object sender, RoutedEventArgs e) => _onCheckUpdatesNow();
+
+    private void SettingsUpdatePrimaryButton_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateStatusSnapshot snap = _getUpdateStatus();
+        if (snap.AvailableUpdate is null)
+        {
+            return;
+        }
+
+        if (!snap.IsInstalledCopy)
+        {
+            _onOpenReleaseNotes();
+            return;
+        }
+
+        if (snap.Phase == UpdateWorkflowPhase.ReadyToInstall)
+        {
+            _onUpdateAndRestart();
+            return;
+        }
+
+        if (snap.Phase == UpdateWorkflowPhase.UpdateAvailable)
+        {
+            _onDownloadUpdate();
+        }
+    }
+
+    private void SettingsUpdateWhatsNewButton_Click(object sender, RoutedEventArgs e) => _onOpenReleaseNotes();
+
+    private void SettingsUpdateLaterButton_Click(object sender, RoutedEventArgs e) => _onDeferUpdate();
 
     private void PersistFromUi()
     {

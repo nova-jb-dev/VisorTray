@@ -64,8 +64,11 @@ public partial class VisorWindow : Window
     private readonly WindowsAppIndexerService _appIndexer = new();
     private readonly VisorTimerManager _timerManager = new();
     private VisorTimerSnapshot? _completedTimerPeek;
-    private UpdateAvailability? _availableUpdate;
+    private bool _showUpdateAttentionRing;
+    private string? _updateAttentionTooltip;
     private bool _isUpdateRingAnimating;
+    private int _activeShelfStagingCount;
+    private bool _isUpdateLocked;
     private readonly Dictionary<string, ImageSource?> _shelfIconCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _clipboardThumbCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ImageSource?> _omnisearchIconCache = new(StringComparer.OrdinalIgnoreCase);
@@ -413,11 +416,39 @@ public partial class VisorWindow : Window
         UpdateChromeForState(_stateMachine.CurrentState);
     }
 
-    public void SetUpdateAvailable(UpdateAvailability? update)
+    public void SetUpdateStatus(UpdateStatusSnapshot snapshot)
     {
-        _availableUpdate = update;
+        _showUpdateAttentionRing = snapshot.ShowAttentionIndicator;
+        _updateAttentionTooltip = snapshot.AvailableUpdate is null
+            ? null
+            : snapshot.Phase == UpdateWorkflowPhase.ReadyToInstall
+                ? $"VisorTray {snapshot.AvailableUpdate.LatestTag} ready · Open tray popout to update and restart"
+                : $"VisorTray {snapshot.AvailableUpdate.LatestTag} available · Open tray popout to view";
         UpdateChromeForState(_stateMachine.CurrentState);
     }
+
+    public void SetUpdateLock(bool locked)
+    {
+        _isUpdateLocked = locked;
+    }
+
+    public bool HasActiveTimers => _timerManager.HasAnyTimers;
+
+    public string? GetActiveTimerSummary()
+    {
+        VisorTimerSnapshot? primary = _timerManager.GetPrimaryTimer(DateTimeOffset.UtcNow);
+        if (primary is null)
+        {
+            return null;
+        }
+
+        string countdown = VisorTimerManager.FormatCountdown(primary.Remaining);
+        return string.IsNullOrWhiteSpace(primary.Label)
+            ? countdown
+            : $"{primary.Label} · {countdown}";
+    }
+
+    public bool IsFileShelfBusy => _isDraggingOut || Volatile.Read(ref _activeShelfStagingCount) > 0;
 
     public void TogglePinnedExpanded()
     {
@@ -1439,7 +1470,7 @@ public partial class VisorWindow : Window
     private void UpdateAvailableRingUi(VisorVisualState state, bool showingHud, bool showingCompactMedia)
     {
         bool privacyActive = _settings.EnableMediaPrivacyIndicators && _privacyActivity.IsAnyActive;
-        bool showRing = _availableUpdate is not null &&
+        bool showRing = _showUpdateAttentionRing &&
                         !privacyActive &&
                         !showingHud &&
                         !showingCompactMedia &&
@@ -1454,7 +1485,7 @@ public partial class VisorWindow : Window
         }
 
         UpdateRingPulse.Visibility = Visibility.Visible;
-        PrimaryDotHost.ToolTip = $"VisorTray {_availableUpdate!.LatestTag} available · Click system tray to download";
+        PrimaryDotHost.ToolTip = _updateAttentionTooltip ?? "Update available · Open tray popout";
 
         if (_settings.ReduceMotion)
         {
@@ -1778,9 +1809,16 @@ public partial class VisorWindow : Window
             return;
         }
 
+        if (_isUpdateLocked)
+        {
+            DismissActiveHudPeek();
+            return;
+        }
+
         DownloadAddToShelfButton.IsEnabled = false;
         DownloadAddToShelfButton.Content = "Adding…";
 
+        Interlocked.Increment(ref _activeShelfStagingCount);
         try
         {
             await _shelfStore.StageFileAsync(download.FilePath);
@@ -1795,6 +1833,10 @@ public partial class VisorWindow : Window
             CrashLogger.Log("Downloads.AddToShelf", ex);
             DownloadPeekMetaText.Text = "Could not add file";
             ScheduleQuickHudDismiss(1400);
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeShelfStagingCount);
         }
     }
 
@@ -2422,7 +2464,7 @@ public partial class VisorWindow : Window
 
     private void PillSurface_PreviewDragEnter(object sender, DragEventArgs e)
     {
-        if (!_settings.EnableFileShelf || _isDraggingOut)
+        if (!_settings.EnableFileShelf || _isDraggingOut || _isUpdateLocked)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -2452,7 +2494,7 @@ public partial class VisorWindow : Window
 
     private void PillSurface_PreviewDragOver(object sender, DragEventArgs e)
     {
-        if (!_settings.EnableFileShelf || _isDraggingOut)
+        if (!_settings.EnableFileShelf || _isDraggingOut || _isUpdateLocked)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -2505,18 +2547,31 @@ public partial class VisorWindow : Window
         int stagedCount = 0;
         string? lastError = null;
 
-        foreach (string path in paths)
+        Interlocked.Increment(ref _activeShelfStagingCount);
+        try
         {
-            try
+            foreach (string path in paths)
             {
-                await _shelfStore.StageFileAsync(path);
-                stagedCount++;
+                if (_isUpdateLocked)
+                {
+                    break;
+                }
+
+                try
+                {
+                    await _shelfStore.StageFileAsync(path);
+                    stagedCount++;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex.Message;
+                    CrashLogger.Log("FileShelf.Stage", ex);
+                }
             }
-            catch (Exception ex)
-            {
-                lastError = ex.Message;
-                CrashLogger.Log("FileShelf.Stage", ex);
-            }
+        }
+        finally
+        {
+            Interlocked.Decrement(ref _activeShelfStagingCount);
         }
 
         _shelfStatusFlash = lastError is not null && stagedCount == 0
@@ -4115,7 +4170,7 @@ public partial class VisorWindow : Window
 
     private void StartTimerFromOmnisearchPayload(string payload)
     {
-        if (string.IsNullOrWhiteSpace(payload))
+        if (_isUpdateLocked || string.IsNullOrWhiteSpace(payload))
         {
             return;
         }

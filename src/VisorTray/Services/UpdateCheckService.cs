@@ -1,64 +1,88 @@
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Reflection;
 using System.Windows.Threading;
 using VisorTray.Core.Updates;
 
 namespace VisorTray.Services;
 
 /// <summary>
-/// Lightweight background checker against https://github.com/nova-jb-dev/VisorTray
-/// (public GitHub Releases API, zero personal data sent, toggleable in Settings).
+/// Manages VisorTray's signed self-update lifecycle on the desktop:
+/// - Cleans old downloads &amp; re-verifies cached signed manifest on startup
+/// - Checks in the background shortly after start at most once per 24 hours
+/// - Re-checks if the app stays open past 24 hours
+/// - Exposes manual "Check now", "Download update" (with progress), "Update and restart",
+///   and "Later" / resume actions.
 /// </summary>
 internal sealed class UpdateCheckService : IDisposable
 {
-    private static readonly HttpClient Http = CreateHttpClient();
-
-    private readonly DispatcherTimer _periodicTimer;
+    private readonly UpdateCoordinator _coordinator;
     private readonly DispatcherTimer _initialDelayTimer;
-    private bool _enabled = true;
+    private readonly DispatcherTimer _cadenceTimer;
     private bool _disposed;
-    private int _checkInFlight;
-    private DateTimeOffset _lastCheckAttemptUtc = DateTimeOffset.MinValue;
 
-    public static readonly TimeSpan DefaultTrayRecheckInterval = TimeSpan.FromMinutes(15);
+    public string CurrentVersion => _coordinator.CurrentVersion;
+    public bool IsInstalledCopy => _coordinator.IsInstalledCopy;
+    public bool IsUpdateLaunchLocked => _coordinator.IsUpdateLaunchLocked;
+    public UpdateStatusSnapshot Snapshot => _coordinator.GetSnapshot();
+    public UpdateAvailability? AvailableUpdate => Snapshot.AvailableUpdate;
 
-    public string CurrentVersion { get; }
-    public UpdateAvailability? AvailableUpdate { get; private set; }
-    public event EventHandler<UpdateAvailability?>? UpdateStatusChanged;
+    public event EventHandler<UpdateStatusSnapshot>? StatusChanged;
 
     public UpdateCheckService()
     {
-        CurrentVersion = AppVersionInfo.SemVer;
+        _coordinator = new UpdateCoordinator(
+            currentVersion: AppVersionInfo.SemVer,
+            isInstalledCopy: UpdateInstallService.IsInstalledCopy(),
+            transport: new HttpUpdateTransport());
 
+        _coordinator.StatusChanged += (_, snap) => StatusChanged?.Invoke(this, snap);
+
+        // Clean stale downloads and re-verify cached signed manifest without contacting GitHub
+        _coordinator.InitializeFromCache();
+
+        // Non-blocking startup delay so app startup stays instant
         _initialDelayTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromSeconds(12)
+            Interval = TimeSpan.FromSeconds(10)
         };
         _initialDelayTimer.Tick += (_, _) =>
         {
             _initialDelayTimer.Stop();
-            _ = CheckNowAsync();
+            if (!_disposed && _coordinator.ShouldRunBackgroundCheckNow())
+            {
+                _ = _coordinator.CheckForUpdatesAsync(isManual: false);
+            }
         };
 
-        _periodicTimer = new DispatcherTimer(DispatcherPriority.Background)
+        // Light hourly wake to check whether 24 hours have passed when left open
+        _cadenceTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromHours(12)
+            Interval = TimeSpan.FromHours(1)
         };
-        _periodicTimer.Tick += (_, _) => _ = CheckNowAsync();
+        _cadenceTimer.Tick += (_, _) =>
+        {
+            if (!_disposed && _coordinator.ShouldRunBackgroundCheckNow())
+            {
+                _ = _coordinator.CheckForUpdatesAsync(isManual: false);
+            }
+        };
     }
 
-    public void Configure(bool enabled)
+    public void Configure(bool checkOnceADay)
     {
-        _enabled = enabled;
-        if (_enabled)
+        if (_disposed)
         {
-            if (!_periodicTimer.IsEnabled)
+            return;
+        }
+
+        _coordinator.ConfigureAutoCheck(checkOnceADay);
+
+        if (checkOnceADay)
+        {
+            if (!_cadenceTimer.IsEnabled)
             {
-                _periodicTimer.Start();
+                _cadenceTimer.Start();
             }
 
-            if (AvailableUpdate is null && !_initialDelayTimer.IsEnabled)
+            if (_coordinator.ShouldRunBackgroundCheckNow() && !_initialDelayTimer.IsEnabled)
             {
                 _initialDelayTimer.Start();
             }
@@ -66,79 +90,39 @@ internal sealed class UpdateCheckService : IDisposable
         else
         {
             _initialDelayTimer.Stop();
-            _periodicTimer.Stop();
-            if (AvailableUpdate is not null)
-            {
-                AvailableUpdate = null;
-                UpdateStatusChanged?.Invoke(this, null);
-            }
+            _cadenceTimer.Stop();
         }
     }
 
-    public Task CheckIfStaleAsync(TimeSpan? minInterval = null)
+    public Task<UpdateStatusSnapshot> CheckNowManualAsync()
     {
-        if (_disposed || !_enabled)
+        if (_disposed)
         {
-            return Task.CompletedTask;
+            return Task.FromResult(Snapshot);
         }
 
-        TimeSpan threshold = minInterval ?? DefaultTrayRecheckInterval;
-        if ((DateTimeOffset.UtcNow - _lastCheckAttemptUtc) < threshold)
-        {
-            return Task.CompletedTask;
-        }
-
-        return CheckNowAsync();
+        return _coordinator.CheckForUpdatesAsync(isManual: true);
     }
 
-    public async Task CheckNowAsync()
+    public Task<UpdateStatusSnapshot> DownloadUpdateAsync()
     {
-        if (_disposed || !_enabled)
+        if (_disposed)
         {
-            return;
+            return Task.FromResult(Snapshot);
         }
 
-        if (Interlocked.Exchange(ref _checkInFlight, 1) != 0)
-        {
-            return;
-        }
-
-        _lastCheckAttemptUtc = DateTimeOffset.UtcNow;
-
-        try
-        {
-            using var response = await Http.GetAsync(ReleaseVersionChecker.LatestReleaseApiUrl);
-            if (!response.IsSuccessStatusCode)
-            {
-                // 404 (no public release yet) or offline: stay silent
-                return;
-            }
-
-            string json = await response.Content.ReadAsStringAsync();
-            UpdateAvailability? next = ReleaseVersionChecker.EvaluateGitHubReleaseJson(json, CurrentVersion);
-
-            if (!Equals(AvailableUpdate, next))
-            {
-                AvailableUpdate = next;
-                UpdateStatusChanged?.Invoke(this, next);
-            }
-        }
-        catch
-        {
-            // Never interrupt user if offline or GitHub is unreachable
-        }
-        finally
-        {
-            Interlocked.Exchange(ref _checkInFlight, 0);
-        }
+        return _coordinator.DownloadUpdateAsync();
     }
 
-    private static HttpClient CreateHttpClient()
+    public UpdateStatusSnapshot DeferCurrentUpdate() => _coordinator.DeferCurrentUpdate();
+
+    public UpdateStatusSnapshot ResumeDeferredUpdate() => _coordinator.ResumeDeferredUpdate();
+
+    public (bool Started, string? ErrorMessage) TryBeginUpdateAndRestart(Func<UpdateBlockerInfo> evaluateBusyGuard)
     {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("VisorTray", AppVersionInfo.SemVer));
-        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
-        return client;
+        return _coordinator.TryBeginUpdateAndRestart(
+            evaluateBusyGuard,
+            UpdateInstallService.LaunchSilentInstaller);
     }
 
     public void Dispose()
@@ -150,6 +134,6 @@ internal sealed class UpdateCheckService : IDisposable
 
         _disposed = true;
         _initialDelayTimer.Stop();
-        _periodicTimer.Stop();
+        _cadenceTimer.Stop();
     }
 }

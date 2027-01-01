@@ -4,6 +4,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using VisorTray.Core.Settings;
 using VisorTray.Core.Updates;
+using VisorTray.Services;
 using VisorTray.Native;
 using Brush = System.Windows.Media.Brush;
 using Color = System.Windows.Media.Color;
@@ -16,7 +17,7 @@ public partial class TrayFlyoutWindow : Window
     private readonly Func<VisorSettings> _getSettings;
     private readonly Func<bool> _isVisorHidden;
     private readonly Func<string> _getLiveStatus;
-    private readonly Func<UpdateAvailability?> _getAvailableUpdate;
+    private readonly Func<UpdateStatusSnapshot> _getUpdateStatus;
     private readonly Action<Action<VisorSettings>> _mutateSettings;
     private readonly Action _onToggleExpand;
     private readonly Action _onOpenClipboard;
@@ -25,7 +26,11 @@ public partial class TrayFlyoutWindow : Window
     private readonly Action _onOpenSettings;
     private readonly Action _onOpenUserGuide;
     private readonly Action _onOpenDataFolder;
-    private readonly Action<UpdateAvailability> _onDownloadUpdate;
+    private readonly Action _onDownloadUpdate;
+    private readonly Action _onUpdateAndRestart;
+    private readonly Action _onOpenReleaseNotes;
+    private readonly Action _onDeferUpdate;
+    private readonly Action _onResumeUpdate;
     private readonly Action _onExit;
 
     private DateTimeOffset _lastDeactivatedUtc = DateTimeOffset.MinValue;
@@ -36,7 +41,7 @@ public partial class TrayFlyoutWindow : Window
         Func<VisorSettings> getSettings,
         Func<bool> isVisorHidden,
         Func<string> getLiveStatus,
-        Func<UpdateAvailability?> getAvailableUpdate,
+        Func<UpdateStatusSnapshot> getUpdateStatus,
         Action<Action<VisorSettings>> mutateSettings,
         Action onToggleExpand,
         Action onOpenClipboard,
@@ -45,13 +50,17 @@ public partial class TrayFlyoutWindow : Window
         Action onOpenSettings,
         Action onOpenUserGuide,
         Action onOpenDataFolder,
-        Action<UpdateAvailability> onDownloadUpdate,
+        Action onDownloadUpdate,
+        Action onUpdateAndRestart,
+        Action onOpenReleaseNotes,
+        Action onDeferUpdate,
+        Action onResumeUpdate,
         Action onExit)
     {
         _getSettings = getSettings;
         _isVisorHidden = isVisorHidden;
         _getLiveStatus = getLiveStatus;
-        _getAvailableUpdate = getAvailableUpdate;
+        _getUpdateStatus = getUpdateStatus;
         _mutateSettings = mutateSettings;
         _onToggleExpand = onToggleExpand;
         _onOpenClipboard = onOpenClipboard;
@@ -61,6 +70,10 @@ public partial class TrayFlyoutWindow : Window
         _onOpenUserGuide = onOpenUserGuide;
         _onOpenDataFolder = onOpenDataFolder;
         _onDownloadUpdate = onDownloadUpdate;
+        _onUpdateAndRestart = onUpdateAndRestart;
+        _onOpenReleaseNotes = onOpenReleaseNotes;
+        _onDeferUpdate = onDeferUpdate;
+        _onResumeUpdate = onResumeUpdate;
         _onExit = onExit;
 
         InitializeComponent();
@@ -157,16 +170,8 @@ public partial class TrayFlyoutWindow : Window
         OmnisearchHotkeyHint.Text = s.OmnisearchHotkey;
         OpenOmnisearchButton.Visibility = s.EnableOmnisearch ? Visibility.Visible : Visibility.Collapsed;
 
-        UpdateAvailability? update = _getAvailableUpdate();
-        if (update is not null)
-        {
-            UpdateBannerTitle.Text = $"New release available ({update.LatestTag})";
-            UpdateBannerButton.Visibility = Visibility.Visible;
-        }
-        else
-        {
-            UpdateBannerButton.Visibility = Visibility.Collapsed;
-        }
+        UpdateStatusSnapshot updateSnap = _getUpdateStatus();
+        RenderUpdateUi(updateSnap);
 
         StyleToggleText.Text = s.Style == VisorStyle.FlushTopEdge ? "Style: Flush" : "Style: Capsule";
         IdleToggleText.Text = s.IdleMode == VisorIdleMode.CompactPill ? "Idle: Pill" : "Idle: Auto-Hide";
@@ -273,14 +278,131 @@ public partial class TrayFlyoutWindow : Window
         _onOpenDataFolder();
     }
 
-    private void UpdateBannerButton_Click(object sender, RoutedEventArgs e)
+    private void RenderUpdateUi(UpdateStatusSnapshot snap)
     {
-        UpdateAvailability? update = _getAvailableUpdate();
-        Hide();
-        if (update is not null)
+        if (snap.AvailableUpdate is null)
         {
-            _onDownloadUpdate(update);
+            UpdateBannerCard.Visibility = Visibility.Collapsed;
+            UpdateDeferredChip.Visibility = Visibility.Collapsed;
+            return;
         }
+
+        string ver = snap.AvailableUpdate.LatestVersion.ToString();
+        bool showFullCard = !snap.IsDeferred ||
+                            snap.Phase is UpdateWorkflowPhase.Downloading or UpdateWorkflowPhase.ReadyToInstall or UpdateWorkflowPhase.LaunchingInstaller;
+
+        if (!showFullCard)
+        {
+            UpdateBannerCard.Visibility = Visibility.Collapsed;
+            UpdateDeferredText.Text = $"Version {ver} available";
+            UpdateDeferredChip.Visibility = Visibility.Visible;
+            return;
+        }
+
+        UpdateDeferredChip.Visibility = Visibility.Collapsed;
+        UpdateBannerCard.Visibility = Visibility.Visible;
+
+        if (!snap.IsInstalledCopy)
+        {
+            UpdateBannerTitle.Text = $"Version {ver} available";
+            UpdateBannerSubtitle.Text = "Signed update verified · Portable copy";
+            UpdateProgressTrack.Visibility = Visibility.Collapsed;
+            UpdatePrimaryActionButton.Content = "Go to download page";
+            UpdatePrimaryActionButton.IsEnabled = true;
+            UpdateLaterButton.Visibility = Visibility.Visible;
+        }
+        else if (snap.Phase == UpdateWorkflowPhase.Downloading)
+        {
+            UpdateBannerTitle.Text = $"Downloading version {ver} ({snap.DownloadProgressPercent}%)…";
+            UpdateBannerSubtitle.Text = "You can carry on working while it verifies.";
+            UpdateProgressTrack.Visibility = Visibility.Visible;
+            UpdateProgressFill.Width = Math.Max(4.0, Math.Round(246.0 * Math.Clamp(snap.DownloadProgressPercent, 0, 100) / 100.0, 1));
+            UpdatePrimaryActionButton.Content = $"Downloading {snap.DownloadProgressPercent}%";
+            UpdatePrimaryActionButton.IsEnabled = false;
+            UpdateLaterButton.Visibility = Visibility.Collapsed;
+        }
+        else if (snap.Phase == UpdateWorkflowPhase.ReadyToInstall)
+        {
+            UpdateBannerTitle.Text = $"Version {ver} is ready";
+            UpdateBannerSubtitle.Text = $"Version {ver} is ready. VisorTray will close, update and open again.";
+            UpdateProgressTrack.Visibility = Visibility.Collapsed;
+            UpdatePrimaryActionButton.Content = "Update and restart";
+            UpdatePrimaryActionButton.IsEnabled = true;
+            UpdateLaterButton.Visibility = Visibility.Visible;
+        }
+        else if (snap.Phase == UpdateWorkflowPhase.LaunchingInstaller)
+        {
+            UpdateBannerTitle.Text = $"Updating to {ver}…";
+            UpdateBannerSubtitle.Text = "Closing VisorTray to apply the verified update…";
+            UpdateProgressTrack.Visibility = Visibility.Collapsed;
+            UpdatePrimaryActionButton.Content = "Updating…";
+            UpdatePrimaryActionButton.IsEnabled = false;
+            UpdateLaterButton.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            UpdateBannerTitle.Text = $"Version {ver} available";
+            UpdateBannerSubtitle.Text = "Signed update verified · Click to download";
+            UpdateProgressTrack.Visibility = Visibility.Collapsed;
+            UpdatePrimaryActionButton.Content = "Download update";
+            UpdatePrimaryActionButton.IsEnabled = true;
+            UpdateLaterButton.Visibility = Visibility.Visible;
+        }
+
+        if (!string.IsNullOrWhiteSpace(snap.ErrorMessage))
+        {
+            TrayUpdateErrorText.Text = snap.ErrorMessage;
+            TrayUpdateErrorText.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            TrayUpdateErrorText.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void UpdatePrimaryActionButton_Click(object sender, RoutedEventArgs e)
+    {
+        UpdateStatusSnapshot snap = _getUpdateStatus();
+        if (snap.AvailableUpdate is null)
+        {
+            return;
+        }
+
+        if (!snap.IsInstalledCopy)
+        {
+            Hide();
+            _onOpenReleaseNotes();
+            return;
+        }
+
+        if (snap.Phase == UpdateWorkflowPhase.ReadyToInstall)
+        {
+            _onUpdateAndRestart();
+            return;
+        }
+
+        if (snap.Phase == UpdateWorkflowPhase.UpdateAvailable)
+        {
+            _onDownloadUpdate();
+        }
+    }
+
+    private void UpdateWhatsNewButton_Click(object sender, RoutedEventArgs e)
+    {
+        Hide();
+        _onOpenReleaseNotes();
+    }
+
+    private void UpdateLaterButton_Click(object sender, RoutedEventArgs e)
+    {
+        _onDeferUpdate();
+        RefreshState();
+    }
+
+    private void UpdateResumeButton_Click(object sender, RoutedEventArgs e)
+    {
+        _onResumeUpdate();
+        RefreshState();
     }
 
     private void ExitButton_Click(object sender, RoutedEventArgs e)

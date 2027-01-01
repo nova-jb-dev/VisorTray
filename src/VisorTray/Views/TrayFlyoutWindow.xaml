@@ -85,39 +85,121 @@
 
             <Border Height="1" Background="#16FFFFFF" Margin="0,0,0,10" />
 
-            <!-- New Release Available Banner (shown only when GitHub latest > installed version) -->
-            <Button x:Name="UpdateBannerButton"
+            <!-- Signed Update Card (two-click: Download update -> Update and restart; or Go to download page for portable) -->
+            <Border x:Name="UpdateBannerCard"
                     Visibility="Collapsed"
-                    Style="{StaticResource VisorTabButtonStyle}"
-                    HorizontalContentAlignment="Stretch"
+                    Background="#1E22C55E"
+                    BorderBrush="#4422C55E"
+                    BorderThickness="1"
+                    CornerRadius="10"
                     Padding="10,8"
-                    Margin="0,0,0,10"
-                    Background="#2222C55E"
-                    Foreground="#FF4ADE80"
-                    Click="UpdateBannerButton_Click">
+                    Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="UpdateBannerTitle"
+                                   Grid.Column="0"
+                                   Text="Version 0.0.0 available"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="#FF4ADE80"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <Button x:Name="UpdateLaterButton"
+                                Grid.Column="1"
+                                Content="Later"
+                                Style="{StaticResource VisorTabButtonStyle}"
+                                Padding="6,2"
+                                FontSize="10"
+                                Foreground="#FF94A3B8"
+                                ToolTip="Put off for now (always available in Settings)"
+                                Click="UpdateLaterButton_Click" />
+                    </Grid>
+
+                    <TextBlock x:Name="UpdateBannerSubtitle"
+                               Text="Signed update verified"
+                               FontSize="10"
+                               Foreground="#FFCBD5E1"
+                               TextWrapping="Wrap"
+                               Margin="0,2,0,6" />
+
+                    <Border x:Name="UpdateProgressTrack"
+                            Visibility="Collapsed"
+                            Height="5"
+                            CornerRadius="2.5"
+                            Background="#24FFFFFF"
+                            Margin="0,0,0,7"
+                            ClipToBounds="True">
+                        <Border x:Name="UpdateProgressFill"
+                                HorizontalAlignment="Left"
+                                Height="5"
+                                Width="0"
+                                CornerRadius="2.5"
+                                Background="#FF22C55E" />
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="UpdatePrimaryActionButton"
+                                Content="Download update"
+                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                Background="#3322C55E"
+                                Foreground="#FF4ADE80"
+                                Padding="10,4.5"
+                                FontSize="10.5"
+                                FontWeight="SemiBold"
+                                Margin="0,0,6,0"
+                                Click="UpdatePrimaryActionButton_Click" />
+                        <Button x:Name="UpdateWhatsNewButton"
+                                Content="What's new"
+                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                Padding="8,4.5"
+                                FontSize="10.5"
+                                Click="UpdateWhatsNewButton_Click" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="TrayUpdateErrorText"
+                               Visibility="Collapsed"
+                               Margin="0,6,0,0"
+                               FontSize="10"
+                               Foreground="#FFFBBF24"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <!-- Compact Resume Chip when user clicked "Later" so they can always get back to the update -->
+            <Border x:Name="UpdateDeferredChip"
+                    Visibility="Collapsed"
+                    Background="#1422C55E"
+                    BorderBrush="#3022C55E"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Padding="9,5"
+                    Margin="0,0,0,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                        <TextBlock x:Name="UpdateBannerTitle"
-                                   Text="New release available"
-                                   FontSize="11.5"
-                                   FontWeight="SemiBold"
-                                   Foreground="#FF4ADE80" />
-                        <TextBlock Text="Download latest VisorTray-Setup.exe"
-                                   FontSize="10"
-                                   Foreground="#FFCBD5E1" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1"
-                               Text="⬇"
-                               FontSize="13"
-                               FontWeight="Bold"
-                               Foreground="#FF4ADE80"
-                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="UpdateDeferredText"
+                               Grid.Column="0"
+                               Text="Update v0.0.0 waiting"
+                               FontSize="10.5"
+                               Foreground="#FF86EFAC"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <Button x:Name="UpdateResumeButton"
+                            Grid.Column="1"
+                            Content="View"
+                            Style="{StaticResource VisorPillChipButtonStyle}"
+                            Padding="8,2.5"
+                            FontSize="10"
+                            Foreground="#FF4ADE80"
+                            Click="UpdateResumeButton_Click" />
                 </Grid>
-            </Button>
+            </Border>
 
             <!-- Quick Actions -->
             <StackPanel Margin="0,0,0,10">

@@ -37,7 +37,7 @@ A lightweight, native Windows dynamic visor / top-edge HUD for **Omnisearch & Qu
 VisorTray is designed to be **100% local-first** with zero telemetry, zero analytics, zero cloud sync, and zero background network calls:
 
 - **Local-first with minimal optional network checks:** Settings, app indexing, offline calculator, live timers, mic/camera detection, staged shelf files, SQLite clipboard history, media controls, volume/device HUDs, and Classic Outlook calendar access all operate strictly locally on your PC. The only optional outbound requests are:
-  1. **GitHub Release update check** (toggleable in Settings): a lightweight check against `https://api.github.com/repos/nova-jb-dev/VisorTray/releases/latest` (including a throttled re-check when opening the tray popout) that shows a subtle green ring around the pill dot and a tray download banner when a newer `VisorTray-Setup.exe` is published (zero personal data sent).
+  1. **Signed GitHub Release update check** (once a day, toggleable in Settings): checks `https://github.com/nova-jb-dev/VisorTray/releases/latest/download/release-signed.json` over HTTPS sending only `User-Agent: VisorTray` (zero personal data, OS, or PC info sent). **Updates are signed and checked before they are installed:** VisorTray verifies the ECDSA P-256 signature against embedded public keys before reading the manifest, downloads only when you click **Download update**, verifies the installer's SHA-256 hash after download and again immediately before launching on **Update and restart**, and deletes the file without running it if anything fails. Portable `.exe` copies open the release page instead of self-installing.
   2. **Explicit Omnisearch web actions:** browser navigation only occurs when you explicitly execute a web command such as `search <prompt>` or open a URL in your default browser.
   3. **Optional remote `.ics` URL:** only if you explicitly enter an `https://` calendar feed URL in Settings.
 - **Classic Outlook Calendar:** Uses local late-bound COM/MAPI against an already-running Classic Outlook desktop instance — zero Microsoft Graph OAuth, zero tokens, zero internet access. (The only optional outbound HTTP request in the entire app occurs if *you explicitly configure* a remote `https://` `.ics` calendar URL in Settings.)
@@ -156,7 +156,7 @@ Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Win
 
 ## Release Automation
 
-Pushing to `main` (or pushing a `v*` tag / running `workflow_dispatch`) triggers [.github/workflows/release.yml](.github/workflows/release.yml) on `windows-latest`, running `dotnet test`, building portable `VisorTray.exe` and Inno Setup 6 `VisorTray-Setup.exe`, and publishing both to the latest GitHub Release.
+Pushing a version tag (`v*`, e.g. `v0.2.1`) to the public `nova-jb-dev/VisorTray` repository triggers [.github/workflows/release.yml](.github/workflows/release.yml) on `windows-latest`. The workflow validates that the tag matches the app version and has no existing release, extracts notes from [CHANGELOG.md](CHANGELOG.md), runs `dotnet test`, builds portable `VisorTray.exe` and Inno Setup 6 `VisorTray-Setup.exe`, creates a draft GitHub Release with both files attached, and honors `.github/release-style.txt` (`draft` or `live`).
 
 ## License
 

@@ -13,6 +13,9 @@ coverage*/
 # Local publish & installer outputs (tested locally via SMB or built in CI)
 publish/
 
+# Private signing keys (never commit)
+*.key
+
 # OS & editor artifacts
 .DS_Store
 Thumbs.db

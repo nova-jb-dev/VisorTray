@@ -2,26 +2,15 @@ name: Build, Test & Release VisorTray
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'v*' ]
-  workflow_dispatch:
-    inputs:
-      publish_release:
-        description: 'Publish artifacts to GitHub Release'
-        required: false
-        default: false
-        type: boolean
-      release_tag:
-        description: 'Optional release tag override (defaults to v<Version> from VisorTray.csproj)'
-        required: false
-        default: ''
-        type: string
+    tags:
+      - 'v*'
 
 permissions:
   contents: write
 
 jobs:
   build-and-release:
+    if: github.repository == 'nova-jb-dev/VisorTray'
     runs-on: windows-latest
 
     steps:
@@ -33,31 +22,81 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Resolve version & release tag
+      - name: Validate tag, code version, existing release, and CHANGELOG.md
         id: meta
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          [xml]$csproj = Get-Content "src/VisorTray/VisorTray.csproj"
-          $version = $csproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
-          if (-not $version) { $version = "0.1.0" }
+          $ErrorActionPreference = 'Stop'
 
-          $tag = "v$version"
-          if ($env:GITHUB_REF -like "refs/tags/*") {
-            $tag = $env:GITHUB_REF.Substring("refs/tags/".Length)
-            $version = $tag.TrimStart('v', 'V')
-          } elseif ("${{ inputs.release_tag }}" -ne "") {
-            $tag = "${{ inputs.release_tag }}"
-            $version = $tag.TrimStart('v', 'V')
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+)$') {
+            throw "Release tag '$tag' must match v<major>.<minor>.<patch> (e.g. v0.2.1)."
+          }
+          $tagVersion = $Matches[1]
+
+          [xml]$appCsproj = Get-Content "src/VisorTray/VisorTray.csproj"
+          $appVersion = ($appCsproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if ($appVersion -ne $tagVersion) {
+            throw "Tag '$tag' does not match <Version>$appVersion</Version> in src/VisorTray/VisorTray.csproj."
           }
 
-          $cleanVersion = ($version -split '-')[0]
-          $isPrerelease = if ($tag -match '-') { "true" } else { "false" }
+          [xml]$coreCsproj = Get-Content "src/VisorTray.Core/VisorTray.Core.csproj"
+          $coreVersion = ($coreCsproj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+          if ($coreVersion -ne $tagVersion) {
+            throw "Tag '$tag' does not match <Version>$coreVersion</Version> in src/VisorTray.Core/VisorTray.Core.csproj."
+          }
 
-          "version=$cleanVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "info_version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          # Check both published releases and drafts for this tag
+          $existingTags = gh api --paginate "repos/$($env:GITHUB_REPOSITORY)/releases" --jq '.[].tag_name'
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to query existing GitHub releases."
+          }
+          if ($existingTags -contains $tag) {
+            throw "A GitHub release (published or draft) already exists for tag '$tag'. Stopping."
+          }
+
+          if (-not (Test-Path "CHANGELOG.md")) {
+            throw "CHANGELOG.md is missing."
+          }
+
+          $lines = Get-Content "CHANGELOG.md"
+          $escapedVer = [Regex]::Escape($tagVersion)
+          $headingPattern = "^##\s+\[?v?$escapedVer\]?(\s|$|[-–—(\[])"
+          $startIndex = -1
+          for ($i = 0; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match $headingPattern) {
+              $startIndex = $i + 1
+              break
+            }
+          }
+          if ($startIndex -lt 0) {
+            throw "Could not find a '## $tagVersion' heading in CHANGELOG.md."
+          }
+
+          $noteLines = New-Object System.Collections.Generic.List[string]
+          for ($i = $startIndex; $i -lt $lines.Count; $i++) {
+            if ($lines[$i] -match '^##\s+') {
+              break
+            }
+            $noteLines.Add($lines[$i])
+          }
+
+          $notesText = ($noteLines -join "`n").Trim()
+          if ([string]::IsNullOrWhiteSpace($notesText)) {
+            throw "The '## $tagVersion' section in CHANGELOG.md is empty."
+          }
+
+          [System.IO.File]::WriteAllText(
+            (Join-Path (Get-Location) "release-notes.md"),
+            $notesText + "`n",
+            [System.Text.UTF8Encoding]::new($false)
+          )
+
+          "version=$tagVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          "prerelease=$isPrerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          Write-Host "Resolved tag=$tag, version=$cleanVersion, info_version=$version, prerelease=$isPrerelease"
+          Write-Host "Validated tag=$tag, version=$tagVersion, changelog notes length=$($notesText.Length)"
 
       - name: Run xUnit tests
         shell: pwsh
@@ -73,7 +112,7 @@ jobs:
             -r win-x64 `
             --self-contained true `
             -p:Version=${{ steps.meta.outputs.version }} `
-            -p:InformationalVersion=${{ steps.meta.outputs.info_version }} `
+            -p:InformationalVersion=${{ steps.meta.outputs.version }} `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:EnableCompressionInSingleFile=true `
@@ -103,30 +142,25 @@ jobs:
             throw "Missing publish/installer/VisorTray-Setup.exe"
           }
 
-      - name: Upload workflow artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: VisorTray-win-x64-${{ steps.meta.outputs.tag }}
-          path: |
-            publish/win-x64/VisorTray.exe
-            publish/installer/VisorTray-Setup.exe
+      - name: Create draft GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ steps.meta.outputs.tag }}"
 
-      - name: Publish to GitHub Release (latest)
-        if: |
-          github.ref == 'refs/heads/main' ||
-          startsWith(github.ref, 'refs/tags/v') ||
-          (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: VisorTray ${{ steps.meta.outputs.tag }}
-          draft: false
-          prerelease: ${{ steps.meta.outputs.prerelease == 'true' }}
-          make_latest: ${{ steps.meta.outputs.prerelease != 'true' }}
-          generate_release_notes: true
-          overwrite_files: true
-          fail_on_unmatched_files: true
-          files: |
-            publish/win-x64/VisorTray.exe
-            publish/installer/VisorTray-Setup.exe
+          if (-not (Test-Path ".github/release-style.txt")) {
+            throw ".github/release-style.txt is missing."
+          }
+
+          gh release create "$tag" `
+            "publish/win-x64/VisorTray.exe" `
+            "publish/installer/VisorTray-Setup.exe" `
+            --draft `
+            --title "VisorTray $tag" `
+            --notes-file "release-notes.md" `
+            --target "$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Write-Host "Created draft release $tag with VisorTray.exe and VisorTray-Setup.exe. Sign and publish manually after testing."

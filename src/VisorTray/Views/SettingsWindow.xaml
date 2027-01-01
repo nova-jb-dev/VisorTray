@@ -512,7 +512,7 @@
                                 <CheckBox x:Name="HideFullscreenCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>
 
-                            <Grid Margin="0,0,0,12">
+                            <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
@@ -523,18 +523,137 @@
                                 </StackPanel>
                                 <CheckBox x:Name="StartWithWindowsCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="StartWithWindowsCheck_Click" />
                             </Grid>
+                        </StackPanel>
+                    </Border>
 
-                            <Grid>
+                    <!-- UPDATES -->
+                    <TextBlock Text="UPDATES" Style="{StaticResource SectionHeaderStyle}" />
+                    <Border Style="{StaticResource CardBorderStyle}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,10">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
-                                    <TextBlock Text="Check for Updates" Style="{StaticResource SettingLabelStyle}" />
-                                    <TextBlock Text="Notify in tray popout when a new GitHub release drops" Style="{StaticResource SettingSubLabelStyle}" />
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="SettingsVersionText"
+                                                   Text="VisorTray v0.2.1"
+                                                   Style="{StaticResource SettingLabelStyle}" />
+                                        <Border x:Name="SettingsInstallModeBadge"
+                                                Background="#1F38BDF8"
+                                                CornerRadius="5"
+                                                Padding="6,1.5"
+                                                Margin="8,0,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock x:Name="SettingsInstallModeText"
+                                                       Text="Installed"
+                                                       FontFamily="Segoe UI Variable Text, Segoe UI"
+                                                       FontSize="9.5"
+                                                       FontWeight="SemiBold"
+                                                       Foreground="#FF38BDF8" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="SettingsLastCheckText"
+                                               Text="Not checked yet."
+                                               Style="{StaticResource SettingSubLabelStyle}" />
+                                </StackPanel>
+                                <Button x:Name="CheckUpdatesNowButton"
+                                        Grid.Column="1"
+                                        Content="Check now"
+                                        Style="{StaticResource VisorPillChipButtonStyle}"
+                                        Padding="11,6"
+                                        VerticalAlignment="Center"
+                                        Click="CheckUpdatesNowButton_Click" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Margin="0,0,16,0" VerticalAlignment="Center">
+                                    <TextBlock Text="Check for updates once a day" Style="{StaticResource SettingLabelStyle}" />
+                                    <TextBlock Text="Verifies signed releases in the background without slowing start-up" Style="{StaticResource SettingSubLabelStyle}" />
                                 </StackPanel>
                                 <CheckBox x:Name="CheckUpdatesCheck" Grid.Column="1" Style="{StaticResource DarkCheckBoxStyle}" Click="SettingControl_Changed" />
                             </Grid>
+
+                            <!-- Waiting / Ready Signed Update Panel (always reachable even after clicking Later) -->
+                            <Border x:Name="SettingsUpdateActionPanel"
+                                    Visibility="Collapsed"
+                                    Margin="0,10,0,0"
+                                    Background="#1822C55E"
+                                    BorderBrush="#4422C55E"
+                                    BorderThickness="1"
+                                    CornerRadius="10"
+                                    Padding="12,10">
+                                <StackPanel>
+                                    <TextBlock x:Name="SettingsUpdateHeadlineText"
+                                               Text="Version 0.0.0 available"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="12"
+                                               FontWeight="SemiBold"
+                                               Foreground="#FF4ADE80"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock x:Name="SettingsUpdateDetailText"
+                                               Text="Signed update verified."
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="10.5"
+                                               Foreground="#FFCBD5E1"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,8" />
+
+                                    <Border x:Name="SettingsUpdateProgressTrack"
+                                            Visibility="Collapsed"
+                                            Height="6"
+                                            CornerRadius="3"
+                                            Background="#24FFFFFF"
+                                            Margin="0,0,0,8"
+                                            ClipToBounds="True">
+                                        <Border x:Name="SettingsUpdateProgressFill"
+                                                HorizontalAlignment="Left"
+                                                Height="6"
+                                                Width="0"
+                                                CornerRadius="3"
+                                                Background="#FF22C55E" />
+                                    </Border>
+
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="SettingsUpdatePrimaryButton"
+                                                Content="Download update"
+                                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                                Background="#3322C55E"
+                                                Foreground="#FF4ADE80"
+                                                Padding="12,5.5"
+                                                FontSize="11"
+                                                FontWeight="SemiBold"
+                                                Margin="0,0,7,0"
+                                                Click="SettingsUpdatePrimaryButton_Click" />
+                                        <Button x:Name="SettingsUpdateWhatsNewButton"
+                                                Content="What's new"
+                                                Style="{StaticResource VisorPillChipButtonStyle}"
+                                                Padding="10,5.5"
+                                                FontSize="11"
+                                                Margin="0,0,7,0"
+                                                Click="SettingsUpdateWhatsNewButton_Click" />
+                                        <Button x:Name="SettingsUpdateLaterButton"
+                                                Content="Later"
+                                                Style="{StaticResource VisorTabButtonStyle}"
+                                                Padding="8,5.5"
+                                                FontSize="11"
+                                                Click="SettingsUpdateLaterButton_Click" />
+                                    </StackPanel>
+
+                                    <TextBlock x:Name="SettingsUpdateErrorText"
+                                               Visibility="Collapsed"
+                                               Margin="0,7,0,0"
+                                               FontFamily="Segoe UI Variable Text, Segoe UI"
+                                               FontSize="10.5"
+                                               Foreground="#FFFBBF24"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 

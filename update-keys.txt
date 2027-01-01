@@ -1,0 +1,6 @@
+# VisorTray trusted update signing public keys (ECDSA P-256 SubjectPublicKeyInfo, base64)
+# Built into VisorTray as an embedded resource — never read from disk at runtime.
+# Main key:
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+zzqS+kte4mLnuIwR4KosVvypPtla3x3JMYpkH5JiGEyO9fzQPB/lW5kWJFfMw5tCE3VNm2z1alkHMzYpFJMDg==
+# Spare key:
+MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEkJJsAckO99pxcueTYAkVEPG3/PnsNFrejzGOekYA4rEWGPq9A+nooHx2ESK3zihkLT74QA6dB0j7EGJNucp48A==

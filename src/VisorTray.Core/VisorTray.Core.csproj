@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>VisorTray.Core</AssemblyName>
     <RootNamespace>VisorTray.Core</RootNamespace>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Authors>Brackley Dev</Authors>
     <Company>Brackley Dev</Company>
     <Copyright>Copyright (c) 2026 Brackley Dev</Copyright>
@@ -17,5 +17,35 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.0" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.14" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\update-keys.txt" LogicalName="VisorTray.Core.update-keys.txt" />
+  </ItemGroup>
+
+  <!-- Compile-time-only test update override (absent from Release/normal builds) -->
+  <Target Name="GenerateUpdateTestOverride"
+          BeforeTargets="CoreCompile"
+          Condition="'$(VisorTrayUpdateTestRepoUrl)' != '' and '$(VisorTrayUpdateTestPublicKey)' != ''">
+    <PropertyGroup>
+      <_UpdateOverrideFile>$(IntermediateOutputPath)UpdateBuildOverride.g.cs</_UpdateOverrideFile>
+      <_UpdateOverrideSource><![CDATA[// Auto-generated compile-time test update override
+#nullable enable
+namespace VisorTray.Core.Updates;
+
+public static partial class UpdateBuildConfig
+{
+    static partial void ApplyTestOverride(ref string repoBaseUrl, ref string? testPublicKey)
+    {
+        repoBaseUrl = @"$(VisorTrayUpdateTestRepoUrl)";
+        testPublicKey = @"$(VisorTrayUpdateTestPublicKey)";
+    }
+}
+]]></_UpdateOverrideSource>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_UpdateOverrideFile)" Lines="$([MSBuild]::Escape($(_UpdateOverrideSource)))" Overwrite="true" />
+    <ItemGroup>
+      <Compile Include="$(_UpdateOverrideFile)" />
+    </ItemGroup>
+  </Target>
 
 </Project>
